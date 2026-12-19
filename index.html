@@ -106,8 +106,9 @@
     }
     label { font-weight: bold; font-size: 0.85em; display: block; margin-bottom: 5px; color: #111; }
     input, select, textarea { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-family: Arial, sans-serif; }
+    input[readonly], input:disabled { background-color: #e9ecef; color: #495057; cursor: not-allowed; }
 
-    /* BUSCADOR TIPO GOOGLE EN VENTAS */
+    /* BUSCADOR TIPO GOOGLE */
     .buscador-google-wrap { position: relative; }
     .buscador-google-input {
       padding: 9px 12px;
@@ -128,7 +129,7 @@
       box-shadow: 0 10px 24px rgba(0,0,0,0.14);
       max-height: 240px;
       overflow-y: auto;
-      z-index: 500;
+      z-index: 900;
       display: none;
     }
     .resultado-google-item {
@@ -192,7 +193,42 @@
       display: none;
     }
 
-    /* MODALES */
+    /* AVISO VISIBLE EN CELULAR Y COMPUTADORA */
+    #toast-aviso-movil {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 92%;
+      max-width: 520px;
+      background: #1e293b;
+      color: #ffffff;
+      border-left: 6px solid #d9534f;
+      border-radius: 8px;
+      padding: 14px 16px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+      z-index: 4000;
+      display: none;
+      font-size: 0.92em;
+    }
+    #toast-aviso-movil.exito { border-left-color: #0d8a52; }
+    #toast-aviso-movil .toast-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+    #toast-aviso-movil button {
+      background: rgba(255,255,255,0.18);
+      color: #fff;
+      border: none;
+      border-radius: 4px;
+      padding: 2px 8px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
     .modal-overlay {
       position: fixed;
       top: 0; left: 0; width: 100%; height: 100%;
@@ -216,7 +252,13 @@
 </head>
 <body>
 
-  <datalist id="lista-productos-sugeridos"></datalist>
+  <div id="toast-aviso-movil">
+    <div class="toast-header">
+      <span id="toast-titulo">Aviso del Sistema</span>
+      <button type="button" onclick="ocultarAviso()">✕</button>
+    </div>
+    <div id="toast-mensaje"></div>
+  </div>
 
   <!-- PANTALLA LOGIN -->
   <div id="login-overlay">
@@ -266,6 +308,7 @@
         <table>
           <thead>
             <tr>
+              <th>No. Pedido</th>
               <th>Código</th>
               <th>Descripción Producto</th>
               <th>Lote(s) PEPS</th>
@@ -354,6 +397,10 @@
         <div class="icon">💸</div>
         <div class="title">Gastos</div>
       </div>
+      <div class="menu-card-item solo-admin" onclick="abrirModuloDesdeMenu('modulo-autoconsumos')">
+        <div class="icon">🧹</div>
+        <div class="title">Autoconsumos</div>
+      </div>
       <div class="menu-card-item solo-admin" onclick="abrirModuloDesdeMenu('modulo-configuracion')">
         <div class="icon">⚙️</div>
         <div class="title">Configurar Claves</div>
@@ -407,7 +454,7 @@
       <div class="grid-4">
         <div>
           <label>Código Cliente</label>
-          <input type="text" id="v_codigoCliente" value="" readonly style="background-color: #eee;">
+          <input type="text" id="v_codigoCliente" value="" readonly>
         </div>
         <div>
           <label>No. Celular</label>
@@ -450,7 +497,7 @@
               <th>Lote (PEPS)</th>
               <th>Vencimiento</th>
               <th style="width: 80px;">Cantidad</th>
-              <th>Precio Venta (Editable)</th>
+              <th>Precio Venta (Mín. Inventario)</th>
               <th>Total venta</th>
               <th>Acción</th>
             </tr>
@@ -469,6 +516,16 @@
 
     <div class="card">
       <h3>📋 Bandeja de Pedidos y Créditos Registrados</h3>
+      <div class="buscador-google-wrap" style="margin-bottom: 10px;">
+        <input
+          type="text"
+          id="v_buscarHistorialInput"
+          class="buscador-google-input"
+          placeholder="🔍 Buscar pedido, cliente, crédito, fecha o producto..."
+          oninput="renderizarHistorialVentas()"
+          autocomplete="off"
+        >
+      </div>
       <div class="table-container">
         <table>
           <thead>
@@ -538,7 +595,7 @@
         <table>
           <thead>
             <tr>
-              <th style="width: 28%;">Descripción Producto (Escribe o Selecciona)</th>
+              <th style="width: 28%;">🔍 Buscar o Escribir Producto</th>
               <th>Código</th>
               <th>Lote</th>
               <th>Fecha Vencimiento</th>
@@ -556,11 +613,21 @@
         Total General de la Compra: Q <span id="c_totalGeneral">0.00</span>
       </div>
       <br>
-      <button type="button" class="btn btn-green" style="width: 100%; padding: 12px;" onclick="registrarCompra()">📥 REGISTRAR COMPRA Y SUMAR AL INVENTARIO</button>
+      <button type="button" id="btnRegistrarCompra" class="btn btn-green" style="width: 100%; padding: 12px;" onclick="registrarCompra()">📥 REGISTRAR COMPRA Y SUMAR AL INVENTARIO</button>
     </div>
 
     <div class="card">
       <h3>📋 Historial de Compras y Créditos con Proveedores <span style="font-size:0.75em; color:#666; font-weight:normal;">(Clic en No. Factura para ver el detalle comprado)</span></h3>
+      <div class="buscador-google-wrap" style="margin-bottom: 10px;">
+        <input
+          type="text"
+          id="c_buscarHistorialInput"
+          class="buscador-google-input"
+          placeholder="🔍 Buscar factura, proveedor, forma de pago, fecha o producto..."
+          oninput="renderizarHistorialCompras()"
+          autocomplete="off"
+        >
+      </div>
       <div class="table-container">
         <table>
           <thead>
@@ -617,12 +684,12 @@
       <h3>Registrar Nuevo Producto en Catálogo</h3>
       <div class="grid-3">
         <div>
-          <label>Código Producto</label>
-          <input type="text" id="p_codigo" placeholder="Ej: P000003">
+          <label>Código Producto (Automático si es nuevo)</label>
+          <input type="text" id="p_codigo" placeholder="Ej: P00001">
         </div>
         <div>
           <label>Nombre / Descripción</label>
-          <input type="text" id="p_nombre" placeholder="Ej: Jugo Naranjada 500ml">
+          <input type="text" id="p_nombre" placeholder="Ej: Jugo Naranjada 500ml" oninput="sincronizarCodigoConDescripcion(this.value, 'p_codigo')">
         </div>
         <div>
           <label>Lote Inicial</label>
@@ -638,7 +705,7 @@
         </div>
         <div>
           <label>Precio Venta Inicial (Q)</label>
-          <input type="number" id="p_precio" value="5.00" step="0.01" min="0">
+          <input type="number" id="p_precio" value="5.00" step="0.01" min="0.01">
         </div>
       </div>
       <br>
@@ -655,6 +722,7 @@
               <th>Descripción del Producto</th>
               <th>Lote</th>
               <th>Fecha Vencimiento</th>
+              <th>Stock Disp.</th>
               <th>Precio Venta (Q)</th>
             </tr>
           </thead>
@@ -837,7 +905,97 @@
     </div>
   </div>
 
-  <!-- 8. MÓDULO CONFIGURACIÓN DE CONTRASEÑAS -->
+  <!-- 8. MÓDULO AUTOCONSUMOS -->
+  <div id="modulo-autoconsumos" class="section-module solo-admin">
+    <div class="header-title">
+      <h2>🧹 Autoconsumos / Descarga de Insumos de Inventario</h2>
+      <div>
+        <button type="button" class="btn btn-green" onclick="exportarExcelAutoconsumos()">Exportar Excel</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Registrar Descarga por Autoconsumo (PEPS)</h3>
+      <div class="grid-4">
+        <div class="buscador-google-wrap" style="grid-column: span 2;">
+          <label>🔍 Buscar Producto en Inventario</label>
+          <input
+            type="text"
+            id="ac_buscarProductoInput"
+            class="buscador-google-input"
+            placeholder="Ej: Escoba, bolsas de basura, pajilla o código..."
+            oninput="filtrarProductosAutoconsumoTipoGoogle(this.value)"
+            onfocus="filtrarProductosAutoconsumoTipoGoogle(this.value)"
+            autocomplete="off"
+          >
+          <div id="ac_resultadosProductoBox" class="resultados-google-box"></div>
+        </div>
+        <div>
+          <label>Código Producto</label>
+          <input type="text" id="ac_codigoProducto" value="" readonly>
+        </div>
+        <div>
+          <label>Stock Disponible</label>
+          <input type="text" id="ac_stockDisponible" value="0" readonly>
+        </div>
+        <div>
+          <label>Cantidad a Consumir</label>
+          <input type="number" id="ac_cantidad" value="1" min="1" oninput="actualizarTotalAutoconsumo()">
+        </div>
+        <div>
+          <label>Precio Inventario (Q)</label>
+          <input type="text" id="ac_precioInventario" value="Q 0.00" readonly style="background-color:#eef9f1; font-weight:bold; color:#0d8a52;">
+        </div>
+        <div>
+          <label>Valor Estimado Descarga (Q)</label>
+          <input type="text" id="ac_totalEstimado" value="Q 0.00" readonly style="font-weight:bold;">
+        </div>
+        <div>
+          <label>Motivo de Uso</label>
+          <input type="text" id="ac_motivoUso" placeholder="Ej: Limpieza bodega, atención a clientes...">
+        </div>
+      </div>
+
+      <br>
+      <button type="button" id="btnDescargarInsumo" class="btn btn-orange" style="width:100%; padding:12px;" onclick="registrarAutoconsumo()">🧹 DESCARGAR INSUMO</button>
+    </div>
+
+    <div class="card">
+      <h3>📋 Historial de Autoconsumos Registrados</h3>
+      <div class="buscador-google-wrap" style="margin-bottom: 10px;">
+        <input
+          type="text"
+          id="ac_buscarHistorialInput"
+          class="buscador-google-input"
+          placeholder="🔍 Buscar insumo, código, motivo, lote o fecha..."
+          oninput="renderizarAutoconsumos()"
+          autocomplete="off"
+        >
+      </div>
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha / Hora</th>
+              <th>Código</th>
+              <th>Producto</th>
+              <th>Lote(s) PEPS</th>
+              <th>Cantidad</th>
+              <th>Precio Inv. (Q)</th>
+              <th>Total (Q)</th>
+              <th>Motivo de Uso</th>
+            </tr>
+          </thead>
+          <tbody id="cuerpoTablaAutoconsumos"></tbody>
+        </table>
+      </div>
+      <div class="total-box" style="color:#e67e22;">
+        Total General Autoconsumos: Q <span id="ac_totalGeneral">0.00</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9. MÓDULO CONFIGURACIÓN DE CONTRASEÑAS -->
   <div id="modulo-configuracion" class="section-module solo-admin">
     <div class="header-title">
       <h2>⚙️ Configuración y Seguridad de Contraseñas</h2>
@@ -902,12 +1060,55 @@
     let historialVentas = [];
     let historialCompras = [];
     let historialGastos = [];
+    let historialAutoconsumos = [];
+
+    let autoconsumoSeleccionado = null;
 
     let guardandoCliente = false;
     let guardandoProveedor = false;
+    let guardandoCompra = false;
+    let guardandoAutoconsumo = false;
+    let toastTimer = null;
+
+    function mostrarAviso(mensaje, tipo = "error") {
+      const box = document.getElementById("toast-aviso-movil");
+      const tit = document.getElementById("toast-titulo");
+      const msg = document.getElementById("toast-mensaje");
+
+      if (box && tit && msg) {
+        tit.textContent = tipo === "exito" ? "✅ Sistema" : "⚠️ Atención";
+        msg.textContent = mensaje;
+        box.className = tipo === "exito" ? "exito" : "";
+        box.style.display = "block";
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          box.style.display = "none";
+        }, 6000);
+      }
+
+      try {
+        alert(mensaje);
+      } catch (e) {
+        console.warn("Alert bloqueado:", mensaje);
+      }
+    }
+
+    function ocultarAviso() {
+      const box = document.getElementById("toast-aviso-movil");
+      if (box) box.style.display = "none";
+    }
 
     function normalizarTexto(val) {
       return String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function normalizarCodigo(val) {
+      return String(val || "").trim().toUpperCase();
+    }
+
+    function textoItemsBusqueda(items) {
+      if (!Array.isArray(items)) return "";
+      return items.map(it => `${it.codigo || ""} ${it.nombre || ""} ${it.lote || ""}`).join(" ");
     }
 
     function formatearHoraGuatemala(valorFecha) {
@@ -951,9 +1152,122 @@
       return Math.ceil((venc - hoy) / (1000 * 60 * 60 * 24));
     }
 
+    function obtenerPrecioVigenteProducto(codigo, fallbackFila = null) {
+      const codNorm = normalizarCodigo(codigo);
+      const enInv = ordenarLotesPEPS(inventarioGlobal).filter(p => normalizarCodigo(p.codigo) === codNorm);
+      for (const row of enInv) {
+        const pr = Number(row.precio ?? row.precio_venta ?? 0);
+        if (!isNaN(pr) && pr > 0) return pr;
+      }
+      const enCat = catalogoProductos.filter(p => normalizarCodigo(p.codigo) === codNorm);
+      for (const row of enCat) {
+        const pr = Number(row.precio ?? row.precio_venta ?? 0);
+        if (!isNaN(pr) && pr > 0) return pr;
+      }
+      if (fallbackFila) {
+        const pr = Number(fallbackFila.precio ?? fallbackFila.precio_venta ?? 0);
+        if (!isNaN(pr) && pr > 0) return pr;
+      }
+      return 0;
+    }
+
+    function obtenerMaestroProductos() {
+      const mapaCodigo = new Map();
+      const fuentes = [...catalogoProductos, ...inventarioGlobal];
+
+      fuentes.forEach(p => {
+        const cod = normalizarCodigo(p.codigo || p["código"]);
+        const nom = String(p.nombre || p["descripción"] || "").trim();
+        if (!cod || !nom) return;
+
+        const precioValido = obtenerPrecioVigenteProducto(cod, p);
+
+        if (!mapaCodigo.has(cod)) {
+          mapaCodigo.set(cod, {
+            codigo: cod,
+            nombre: nom,
+            lote: p.lote || "L01",
+            vencimiento: p.vencimiento || "2026-12-31",
+            precio: precioValido,
+            costo: Number(p.costo || 0)
+          });
+        } else {
+          const actual = mapaCodigo.get(cod);
+          if (actual.precio <= 0 && precioValido > 0) {
+            actual.precio = precioValido;
+          }
+        }
+      });
+
+      return Array.from(mapaCodigo.values());
+    }
+
+    function buscarProductoPorCodigo(codigo) {
+      const codNorm = normalizarCodigo(codigo);
+      if (!codNorm) return null;
+      return obtenerMaestroProductos().find(p => normalizarCodigo(p.codigo) === codNorm) || null;
+    }
+
+    function buscarProductoPorNombre(nombre) {
+      const nomNorm = normalizarTexto(nombre);
+      if (!nomNorm) return null;
+      return obtenerMaestroProductos().find(p => normalizarTexto(p.nombre) === nomNorm) || null;
+    }
+
+    function obtenerSiguienteCodigoProducto(codigosReservadosEnLote = []) {
+      let maxNum = 0;
+      const todosCodigos = [
+        ...catalogoProductos.map(p => p.codigo || p["código"]),
+        ...inventarioGlobal.map(p => p.codigo || p["código"]),
+        ...codigosReservadosEnLote
+      ];
+
+      todosCodigos.forEach(c => {
+        const match = normalizarCodigo(c).match(/^P0*(\d+)$/);
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (!isNaN(num) && num > maxNum) {
+            maxNum = num;
+          }
+        }
+      });
+
+      return "P" + String(maxNum + 1).padStart(5, "0");
+    }
+
+    function actualizarCodigoAutomaticoProducto() {
+      const inpCod = document.getElementById("p_codigo");
+      const inpNom = document.getElementById("p_nombre");
+      if (!inpCod) return;
+      const nomActual = inpNom ? inpNom.value.trim() : "";
+      const existentePorNombre = nomActual ? buscarProductoPorNombre(nomActual) : null;
+      if (existentePorNombre) {
+        inpCod.value = existentePorNombre.codigo;
+        inpCod.disabled = true;
+      } else {
+        inpCod.value = obtenerSiguienteCodigoProducto();
+        inpCod.disabled = false;
+      }
+    }
+
+    function sincronizarCodigoConDescripcion(nombreVal, idInputCodigo) {
+      const inpCod = document.getElementById(idInputCodigo);
+      if (!inpCod) return;
+      const existente = buscarProductoPorNombre(nombreVal);
+      if (existente) {
+        inpCod.value = existente.codigo;
+        inpCod.disabled = true;
+      } else {
+        inpCod.disabled = false;
+        if (!normalizarCodigo(inpCod.value) || buscarProductoPorCodigo(inpCod.value)) {
+          inpCod.value = obtenerSiguienteCodigoProducto();
+        }
+      }
+    }
+
     async function cargarTodoDesdeSupabase() {
       try {
-        const [resInv, resProd, resCli, resProv, resVen, resComp, resGas, resCfg] = await Promise.all([
+        const [resInv, resProd, resCli, resProv, resVen, resComp, resGas, resAuto, resCfg] = await Promise.all([
           db.from("inventario").select("*"),
           db.from("productos").select("*"),
           db.from("clientes").select("*"),
@@ -961,21 +1275,24 @@
           db.from("ventas").select("*").order("id", { ascending: false }),
           db.from("compras").select("*").order("id", { ascending: false }),
           db.from("gastos").select("*").order("id", { ascending: false }),
+          db.from("autoconsumos").select("*").order("id", { ascending: false }),
           db.from("configuracion_app").select("*").eq("id", 1).maybeSingle()
         ]);
 
         if (resInv.data) {
           inventarioGlobal = ordenarLotesPEPS(resInv.data.map(p => ({
             ...p,
-            codigo: p.codigo ?? p["código"] ?? "",
-            nombre: p.nombre ?? p["descripción"] ?? ""
+            codigo: normalizarCodigo(p.codigo ?? p["código"] ?? ""),
+            nombre: p.nombre ?? p["descripción"] ?? "",
+            precio: Number(p.precio ?? p.precio_venta ?? 0)
           })));
         }
         if (resProd.data) {
           catalogoProductos = resProd.data.map(p => ({
             ...p,
-            codigo: p.codigo ?? p["código"] ?? "",
-            nombre: p.nombre ?? p["descripción"] ?? ""
+            codigo: normalizarCodigo(p.codigo ?? p["código"] ?? ""),
+            nombre: p.nombre ?? p["descripción"] ?? "",
+            precio: Number(p.precio ?? p.precio_venta ?? 0)
           }));
         } else {
           catalogoProductos = inventarioGlobal;
@@ -1042,6 +1359,20 @@
           }));
         }
 
+        if (resAuto && !resAuto.error && resAuto.data) {
+          historialAutoconsumos = resAuto.data.map(a => ({
+            ...a,
+            fechaHora: a.fecha_hora ? formatearHoraGuatemala(a.fecha_hora) : "",
+            codigo: normalizarCodigo(a.codigo_producto || ""),
+            nombre: a.nombre_producto || "",
+            lotesUsados: a.lotes_usados || "PEPS",
+            cantidad: Number(a.cantidad || 0),
+            precioUnitario: Number(a.precio_unitario || 0),
+            total: Number(a.total || 0),
+            motivoUso: a.motivo_uso || ""
+          }));
+        }
+
         if (resCfg.data) {
           credenciales.admin = resCfg.data.pass_admin || credenciales.admin;
           credenciales.vendedor = resCfg.data.pass_vendedor || credenciales.vendedor;
@@ -1062,7 +1393,7 @@
     }
 
     function refrescarSelectsYTablas() {
-      poblarDatalistProductos();
+      actualizarCodigoAutomaticoProducto();
       poblarClientesSelect();
       poblarProveedoresSelect();
       renderizarInventario();
@@ -1072,6 +1403,7 @@
       renderizarHistorialVentas();
       renderizarHistorialCompras();
       renderizarGastos();
+      renderizarAutoconsumos();
       actualizarResumenPagoVenta();
       actualizarResumenPagoCompra();
       verificarVencimientosPEPS(false, false);
@@ -1086,6 +1418,7 @@
       if (document.getElementById("cuerpoTablaCompras").children.length === 0) {
         agregarFilaCompra();
       }
+      actualizarCodigoAutomaticoProducto();
       actualizarPanelCambioPasswordPendiente();
     });
 
@@ -1096,11 +1429,25 @@
         box.style.display = "none";
       }
 
+      const acBox = document.getElementById("ac_resultadosProductoBox");
+      const acInp = document.getElementById("ac_buscarProductoInput");
+      if (acBox && acInp && !acBox.contains(e.target) && e.target !== acInp) {
+        acBox.style.display = "none";
+      }
+
       document.querySelectorAll("#cuerpoTablaVentas tr").forEach(tr => {
         const pBox = tr.querySelector(".v_prodResultados");
         const pInp = tr.querySelector(".v_prodBuscar");
         if (pBox && pInp && !pBox.contains(e.target) && e.target !== pInp) {
           pBox.style.display = "none";
+        }
+      });
+
+      document.querySelectorAll("#cuerpoTablaCompras tr").forEach(tr => {
+        const cBox = tr.querySelector(".c_prodResultados");
+        const cInp = tr.querySelector(".c_desc");
+        if (cBox && cInp && !cBox.contains(e.target) && e.target !== cInp) {
+          cBox.style.display = "none";
         }
       });
     });
@@ -1115,7 +1462,7 @@
       } else if (usuario === "vendedor" && password === credenciales.vendedor) {
         rolActual = "VENDEDOR";
       } else {
-        alert("Usuario o contraseña incorrectos.");
+        mostrarAviso("Usuario o contraseña incorrectos.", "error");
         return;
       }
 
@@ -1150,6 +1497,9 @@
       document.getElementById("contenedor-navegacion-modulos").style.display = "flex";
       document.querySelectorAll(".section-module").forEach(m => m.classList.remove("active"));
       document.getElementById(idModulo).classList.add("active");
+      if (idModulo === "modulo-producto") {
+        actualizarCodigoAutomaticoProducto();
+      }
     }
 
     function volverAlMenuPrincipal() {
@@ -1162,116 +1512,136 @@
 
     function obtenerProductosAgrupadosPEPS() {
       const mapa = new Map();
-      const ordenados = ordenarLotesPEPS(inventarioGlobal);
+      const ordenados = ordenarLotesPEPS(inventarioGlobal).filter(item => Number(item.stock || 0) > 0);
 
       ordenados.forEach(item => {
-        if (!item.codigo) return;
+        const cod = normalizarCodigo(item.codigo);
+        if (!cod) return;
         const stockNum = Number(item.stock || 0);
-        if (!mapa.has(item.codigo)) {
-          mapa.set(item.codigo, {
-            codigo: item.codigo,
+        const precioVig = obtenerPrecioVigenteProducto(cod, item);
+
+        if (!mapa.has(cod)) {
+          mapa.set(cod, {
+            codigo: cod,
             nombre: item.nombre,
             stockTotal: 0,
             lotePEPS: item.lote || "-",
             vencimientoPEPS: item.vencimiento || "-",
-            precio: Number(item.precio || 0),
+            precio: precioVig,
             lotes: []
           });
         }
-        const entry = mapa.get(item.codigo);
+        const entry = mapa.get(cod);
         entry.stockTotal += stockNum;
         entry.lotes.push(item);
 
-        const primerConStock = entry.lotes.find(l => Number(l.stock || 0) > 0);
-        if (primerConStock) {
-          entry.lotePEPS = primerConStock.lote || "-";
-          entry.vencimientoPEPS = primerConStock.vencimiento || "-";
-          entry.precio = Number(primerConStock.precio || entry.precio || 0);
+        if (entry.precio <= 0 && precioVig > 0) {
+          entry.precio = precioVig;
         }
       });
 
       return Array.from(mapa.values());
     }
 
-    function poblarDatalistProductos() {
-      const dl = document.getElementById("lista-productos-sugeridos");
-      dl.innerHTML = "";
-      const vistos = new Set();
-      [...catalogoProductos, ...inventarioGlobal].forEach(p => {
-        if (p.nombre && !vistos.has(normalizarTexto(p.nombre))) {
-          vistos.add(normalizarTexto(p.nombre));
-          const opt = document.createElement("option");
-          opt.value = p.nombre;
-          dl.appendChild(opt);
-        }
-      });
-    }
-
+    /* PRODUCTOS */
     async function guardarNuevoProducto() {
-      const codigo = document.getElementById("p_codigo").value.trim();
+      let codigo = normalizarCodigo(document.getElementById("p_codigo").value);
       const nombre = document.getElementById("p_nombre").value.trim();
       const lote = document.getElementById("p_lote").value.trim() || "L01";
       const vencimiento = document.getElementById("p_vencimiento").value || "2026-12-31";
       const stock = parseInt(document.getElementById("p_stock").value, 10) || 0;
-      const precio = parseFloat(document.getElementById("p_precio").value) || 0;
+      const precioRaw = document.getElementById("p_precio").value.trim();
+      const precio = parseFloat(precioRaw);
 
-      if (!codigo || !nombre) {
-        alert("Ingrese código y nombre del producto.");
+      if (!nombre) {
+        mostrarAviso("Ingrese el nombre / descripción del producto.", "error");
+        return;
+      }
+
+      if (!codigo) {
+        codigo = obtenerSiguienteCodigoProducto();
+      }
+
+      if (precioRaw === "" || isNaN(precio) || precio <= 0) {
+        mostrarAviso("Error: debe ingresar un Precio de Venta mayor a Q 0.00.", "error");
+        return;
+      }
+
+      const existentePorCodigo = buscarProductoPorCodigo(codigo);
+      const existentePorNombre = buscarProductoPorNombre(nombre);
+
+      if (existentePorCodigo && normalizarTexto(existentePorCodigo.nombre) !== normalizarTexto(nombre)) {
+        mostrarAviso(`Error: el código ${codigo} ya pertenece a "${existentePorCodigo.nombre}".`, "error");
+        return;
+      }
+
+      if (existentePorNombre && normalizarCodigo(existentePorNombre.codigo) !== codigo) {
+        mostrarAviso(`Error: la descripción "${existentePorNombre.nombre}" ya está registrada con el código ${existentePorNombre.codigo}.`, "error");
+        return;
+      }
+
+      if (existentePorCodigo) {
+        mostrarAviso(`El producto "${existentePorCodigo.nombre}" (${codigo}) ya está registrado. Para ingresar nuevo stock o lote, use Compras.`, "error");
         return;
       }
 
       const { error: errProd } = await db.from("productos").insert([{
-        codigo,
-        "código": codigo,
-        nombre,
-        "descripción": nombre,
-        lote,
-        vencimiento,
-        precio,
-        stock
+        codigo, nombre, lote, vencimiento, precio, stock
       }]);
 
       if (errProd) {
-        alert("Error al guardar producto en tabla productos: " + errProd.message);
+        mostrarAviso("Error al guardar producto en tabla productos: " + errProd.message, "error");
         return;
       }
 
-      const { error: errInv } = await db.from("inventario").insert([{
-        codigo,
-        "código": codigo,
-        nombre,
-        lote,
-        vencimiento,
-        stock,
-        precio
-      }]);
+      if (stock > 0) {
+        const { error: errInv } = await db.from("inventario").insert([{
+          codigo, nombre, lote, vencimiento, stock, precio
+        }]);
 
-      if (errInv) {
-        alert("Error al guardar producto en inventario: " + errInv.message);
-        return;
+        if (errInv) {
+          mostrarAviso("Error al guardar producto en inventario: " + errInv.message, "error");
+          return;
+        }
       }
 
-      document.getElementById("p_codigo").value = "";
       document.getElementById("p_nombre").value = "";
       document.getElementById("p_lote").value = "L01";
       document.getElementById("p_stock").value = "20";
       document.getElementById("p_precio").value = "5.00";
       await cargarTodoDesdeSupabase();
-      alert("Producto guardado en catálogo e inventario.");
+      actualizarCodigoAutomaticoProducto();
+      mostrarAviso(`Producto ${nombre} guardado con código ${codigo}.`, "exito");
     }
 
     function renderizarTablaProductos() {
       const tbody = document.getElementById("cuerpoTablaProductos");
       tbody.innerHTML = "";
-      const lista = catalogoProductos.length ? catalogoProductos : obtenerProductosAgrupadosPEPS();
-      lista.forEach(p => {
+      const agrupadosPEPS = obtenerProductosAgrupadosPEPS();
+      const mapaStock = new Map(agrupadosPEPS.map(a => [normalizarCodigo(a.codigo), Number(a.stockTotal || 0)]));
+
+      const vistosCodigo = new Set();
+      const vistosNombre = new Set();
+      const fuente = [...catalogoProductos, ...inventarioGlobal];
+
+      fuente.forEach(p => {
+        const cod = normalizarCodigo(p.codigo || p["código"]);
+        const nom = String(p.nombre || p["descripción"] || "").trim();
+        if (!cod || !nom) return;
+        if (vistosCodigo.has(cod) || vistosNombre.has(normalizarTexto(nom))) return;
+        vistosCodigo.add(cod);
+        vistosNombre.add(normalizarTexto(nom));
+
+        const stockTotal = mapaStock.has(cod) ? mapaStock.get(cod) : 0;
+        const precioMostrado = obtenerPrecioVigenteProducto(cod, p);
         tbody.innerHTML += `
           <tr>
-            <td>${p.codigo || "-"}</td>
-            <td>${p.nombre || "-"}</td>
-            <td>${p.lote || p.lotePEPS || "-"}</td>
-            <td>${p.vencimiento || p.vencimientoPEPS || "-"}</td>
-            <td>Q ${Number(p.precio || 0).toFixed(2)}</td>
+            <td><b>${cod}</b></td>
+            <td>${nom}</td>
+            <td>${p.lote || "-"}</td>
+            <td>${p.vencimiento || "-"}</td>
+            <td><b>${stockTotal}</b></td>
+            <td>Q ${Number(precioMostrado || 0).toFixed(2)}</td>
           </tr>
         `;
       });
@@ -1280,25 +1650,21 @@
     function renderizarInventario() {
       const tbody = document.getElementById("cuerpoInventario");
       tbody.innerHTML = "";
-      const ordenados = ordenarLotesPEPS(inventarioGlobal);
+      const ordenados = ordenarLotesPEPS(inventarioGlobal).filter(p => Number(p.stock || 0) > 0);
 
       ordenados.forEach((p, idx) => {
         const stockNum = Number(p.stock || 0);
+        const precioMostrado = obtenerPrecioVigenteProducto(p.codigo, p);
         const dias = calcularDiasParaVencer(p.vencimiento);
         let badgeVenc = "";
-        if (dias !== null && stockNum > 0) {
-          if (dias <= 0) {
-            badgeVenc = `<span class="badge badge-cancelado">VENCIDO</span>`;
-          } else if (dias <= 45) {
-            badgeVenc = `<span class="badge badge-alerta">⚠️ Vence en ${dias}d</span>`;
-          }
+        if (dias !== null) {
+          if (dias <= 0) badgeVenc = `<span class="badge badge-cancelado">VENCIDO</span>`;
+          else if (dias <= 45) badgeVenc = `<span class="badge badge-alerta">⚠️ Vence en ${dias}d</span>`;
         }
 
-        const estadoStock = stockNum <= 0
-          ? `<span class="badge badge-cancelado">Agotado</span>`
-          : stockNum <= 10
-            ? `<span class="badge badge-bodega">Stock Bajo</span>`
-            : `<span class="badge badge-completado">Disponible</span>`;
+        const estadoStock = stockNum <= 10
+          ? `<span class="badge badge-bodega">Stock Bajo</span>`
+          : `<span class="badge badge-completado">Disponible</span>`;
 
         tbody.innerHTML += `
           <tr>
@@ -1308,7 +1674,7 @@
             <td><b>${p.lote || "-"}</b></td>
             <td>${p.vencimiento || "-"}</td>
             <td>${dias !== null ? `${dias} días` : "-"}</td>
-            <td>Q ${Number(p.precio || 0).toFixed(2)}</td>
+            <td>Q ${Number(precioMostrado || 0).toFixed(2)}</td>
             <td><b>${stockNum}</b></td>
             <td>${estadoStock} ${badgeVenc}</td>
           </tr>
@@ -1326,9 +1692,7 @@
 
       if (!proximos.length) {
         if (banner) banner.style.display = "none";
-        if (forzarEnvioManual) {
-          alert("No hay productos con stock a 45 días o menos de vencimiento.");
-        }
+        if (forzarEnvioManual) mostrarAviso("No hay productos con stock a 45 días o menos de vencimiento.", "exito");
         return;
       }
 
@@ -1356,26 +1720,12 @@
 
     async function enviarCorreoAlertaVencimiento(detalleTexto) {
       const asunto = "ALERTA PEPS (≤45 días vencimiento) - CENTRO DISTRIBUIDORA CRUZ";
-      const cuerpo = `Estimado Administrador,\n\nLos siguientes lotes en inventario tienen stock disponible y están a 45 días o menos de vencer (priorizar salida PEPS):\n\n${detalleTexto}\n\nCorreo destino: ${NOTIF_CONFIG.correoDestino}`;
-
-      if (NOTIF_CONFIG.emailjsPublicKey && NOTIF_CONFIG.emailjsServiceId && NOTIF_CONFIG.emailjsTemplateId && window.emailjs) {
-        try {
-          await emailjs.send(NOTIF_CONFIG.emailjsServiceId, NOTIF_CONFIG.emailjsTemplateId, {
-            to_email: NOTIF_CONFIG.correoDestino,
-            subject: asunto,
-            message: cuerpo
-          });
-          alert(`Notificación de vencimiento enviada por correo a ${NOTIF_CONFIG.correoDestino}.`);
-          return;
-        } catch (err) {
-          console.error("Error enviando EmailJS:", err);
-        }
-      }
-
+      const cuerpo = `Estimado Administrador,\n\nLos siguientes lotes en inventario tienen stock disponible y están a 45 días o menos de vencer:\n\n${detalleTexto}\n\nCorreo destino: ${NOTIF_CONFIG.correoDestino}`;
       const mailto = `mailto:${encodeURIComponent(NOTIF_CONFIG.correoDestino)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
       window.open(mailto, "_blank");
     }
 
+    /* PROVEEDORES */
     function poblarProveedoresSelect() {
       const sel = document.getElementById("c_proveedorSelect");
       sel.innerHTML = `<option value="" disabled selected>-- Seleccione proveedor --</option>`;
@@ -1394,7 +1744,7 @@
       const direccion = document.getElementById("pr_direccion").value.trim();
 
       if (!nombre) {
-        alert("Ingrese el nombre del proveedor.");
+        mostrarAviso("Ingrese el nombre del proveedor.", "error");
         return;
       }
 
@@ -1405,7 +1755,7 @@
       );
 
       if (repetido) {
-        alert(`Ya existe un proveedor registrado con esos datos (${repetido.nombre}). No se permiten duplicados.`);
+        mostrarAviso(`Ya existe un proveedor registrado con esos datos (${repetido.nombre}).`, "error");
         return;
       }
 
@@ -1413,31 +1763,21 @@
       if (btn) btn.disabled = true;
 
       try {
-        let payload = {
-          "código": codigo || null,
-          nombre,
-          telefono,
-          "dirección": direccion
-        };
-
+        let payload = { "código": codigo || null, nombre, telefono, "dirección": direccion };
         let { error } = await db.from("proveedores").insert([payload]);
-
         if (error && /column/i.test(error.message)) {
-          payload = { nombre, telefono, ubicacion: direccion };
-          ({ error } = await db.from("proveedores").insert([payload]));
+          ({ error } = await db.from("proveedores").insert([{ nombre, telefono, ubicacion: direccion }]));
         }
-
         if (error) {
-          alert("Error al guardar proveedor: " + error.message);
+          mostrarAviso("Error al guardar proveedor: " + error.message, "error");
           return;
         }
-
         document.getElementById("pr_codigo").value = "";
         document.getElementById("pr_nombre").value = "";
         document.getElementById("pr_telefono").value = "";
         document.getElementById("pr_direccion").value = "";
         await cargarTodoDesdeSupabase();
-        alert("Proveedor registrado.");
+        mostrarAviso("Proveedor registrado.", "exito");
       } finally {
         guardandoProveedor = false;
         if (btn) btn.disabled = false;
@@ -1460,6 +1800,7 @@
       });
     }
 
+    /* CLIENTES */
     function poblarClientesSelect() {
       const sel = document.getElementById("v_clienteSelect");
       const valorPrevio = sel.value;
@@ -1535,7 +1876,6 @@
     async function guardarCliente() {
       if (guardandoCliente) return;
       const btn = document.getElementById("btnGuardarCliente");
-
       const codigo = document.getElementById("cl_codigo").value.trim();
       const nombre = document.getElementById("cl_nombre").value.trim();
       const propietario = document.getElementById("cl_propietario").value.trim();
@@ -1543,7 +1883,7 @@
       const direccion = document.getElementById("cl_direccion").value.trim();
 
       if (!nombre) {
-        alert("Ingrese el nombre comercial o nombre del cliente.");
+        mostrarAviso("Ingrese el nombre comercial o nombre del cliente.", "error");
         return;
       }
 
@@ -1554,7 +1894,7 @@
       );
 
       if (repetido) {
-        alert(`Cliente duplicado detectado: ya existe "${repetido.nombre}" (${repetido.codigo || "registrado"}).`);
+        mostrarAviso(`Cliente duplicado detectado: ya existe "${repetido.nombre}".`, "error");
         return;
       }
 
@@ -1563,25 +1903,19 @@
 
       try {
         const { error } = await db.from("clientes").insert([{
-          "código": codigo || null,
-          nombre,
-          propietario,
-          celular,
-          "dirección": direccion
+          "código": codigo || null, nombre, propietario, celular, "dirección": direccion
         }]);
-
         if (error) {
-          alert("Error al guardar cliente: " + error.message);
+          mostrarAviso("Error al guardar cliente: " + error.message, "error");
           return;
         }
-
         document.getElementById("cl_codigo").value = "";
         document.getElementById("cl_nombre").value = "";
         document.getElementById("cl_propietario").value = "";
         document.getElementById("cl_celular").value = "";
         document.getElementById("cl_direccion").value = "";
         await cargarTodoDesdeSupabase();
-        alert("Cliente registrado.");
+        mostrarAviso("Cliente registrado.", "exito");
       } finally {
         guardandoCliente = false;
         if (btn) btn.disabled = false;
@@ -1605,6 +1939,7 @@
       });
     }
 
+    /* COMPRAS */
     function cambiarOpcionPagoCompra() {
       const tipo = document.getElementById("c_tipoPago").value;
       document.getElementById("c_contenedorDiasCredito").style.display = tipo === "Crédito" ? "block" : "none";
@@ -1631,17 +1966,42 @@
       }
     }
 
+    function obtenerCodigosEnFilasCompra(filaExcluir = null) {
+      const codigos = [];
+      document.querySelectorAll("#cuerpoTablaCompras tr").forEach(tr => {
+        if (filaExcluir && tr === filaExcluir) return;
+        const c = normalizarCodigo(tr.querySelector(".c_cod")?.value);
+        if (c) codigos.push(c);
+      });
+      return codigos;
+    }
+
     function agregarFilaCompra() {
       const tbody = document.getElementById("cuerpoTablaCompras");
       const tr = document.createElement("tr");
+      const siguienteCod = obtenerSiguienteCodigoProducto(obtenerCodigosEnFilasCompra());
+
       tr.innerHTML = `
-        <td><input type="text" list="lista-productos-sugeridos" class="c_desc" oninput="autocompletarProductoCompra(this)" placeholder="Nombre producto"></td>
-        <td><input type="text" class="c_cod" placeholder="Código"></td>
+        <td>
+          <div class="buscador-google-wrap">
+            <input
+              type="text"
+              class="buscador-google-input c_desc"
+              placeholder="Busca producto existente o escribe nuevo..."
+              oninput="filtrarProductosCompraTipoGoogle(this)"
+              onfocus="filtrarProductosCompraTipoGoogle(this)"
+              autocomplete="off"
+            >
+            <input type="hidden" class="c_prodExistente" value="">
+            <div class="resultados-google-box c_prodResultados"></div>
+          </div>
+        </td>
+        <td><input type="text" class="c_cod" value="${siguienteCod}" oninput="validarCambioCodigoCompra(this)" placeholder="P00001"></td>
         <td><input type="text" class="c_lote" value="L01"></td>
         <td><input type="date" class="c_venc" value="2026-12-31"></td>
         <td><input type="number" class="c_cant" value="1" min="1" oninput="calcularTotalesCompra()"></td>
         <td><input type="number" class="c_costo" value="0.00" step="0.01" min="0" oninput="calcularTotalesCompra()"></td>
-        <td><input type="number" class="c_precio" value="0.00" step="0.01" min="0"></td>
+        <td><input type="number" class="c_precio" value="" step="0.01" min="0.01" placeholder="Precio venta"></td>
         <td class="c_sub">Q 0.00</td>
         <td><button type="button" class="btn btn-red" onclick="this.closest('tr').remove(); calcularTotalesCompra();">X</button></td>
       `;
@@ -1649,14 +2009,96 @@
       calcularTotalesCompra();
     }
 
-    function autocompletarProductoCompra(input) {
+    function filtrarProductosCompraTipoGoogle(input) {
       const tr = input.closest("tr");
-      const prod = [...catalogoProductos, ...inventarioGlobal].find(
-        p => normalizarTexto(p.nombre) === normalizarTexto(input.value)
-      );
+      const box = tr.querySelector(".c_prodResultados");
+      const codInp = tr.querySelector(".c_cod");
+      const flagExist = tr.querySelector(".c_prodExistente");
+
+      const prodExacto = buscarProductoPorNombre(input.value);
+      if (prodExacto) {
+        codInp.value = prodExacto.codigo;
+        codInp.disabled = true;
+        flagExist.value = prodExacto.codigo;
+        const precioInp = tr.querySelector(".c_precio");
+        if (!precioInp.value && Number(prodExacto.precio || 0) > 0) {
+          precioInp.value = Number(prodExacto.precio).toFixed(2);
+        }
+      } else {
+        codInp.disabled = false;
+        flagExist.value = "";
+        if (!normalizarCodigo(codInp.value) || buscarProductoPorCodigo(codInp.value)) {
+          codInp.value = obtenerSiguienteCodigoProducto(obtenerCodigosEnFilasCompra(tr));
+        }
+      }
+
+      const q = normalizarTexto(input.value);
+      const maestro = obtenerMaestroProductos();
+      const agrupadosStock = obtenerProductosAgrupadosPEPS();
+      const mapaStock = new Map(agrupadosStock.map(a => [normalizarCodigo(a.codigo), Number(a.stockTotal || 0)]));
+
+      const coincidencias = maestro.filter(p => !q || normalizarTexto(p.nombre).includes(q) || normalizarTexto(p.codigo).includes(q));
+
+      let html = coincidencias.slice(0, 8).map(p => {
+        const stk = mapaStock.get(normalizarCodigo(p.codigo)) || 0;
+        return `
+          <div class="resultado-google-item" onclick="elegirProductoCompraDesdeBuscador(this, '${encodeURIComponent(p.codigo)}')">
+            <div><b>${p.nombre}</b> <span class="resultado-google-meta">(${p.codigo})</span></div>
+            <div class="resultado-google-meta">Stock actual: <b>${stk}</b> · Precio: Q ${Number(p.precio || 0).toFixed(2)}</div>
+          </div>
+        `;
+      }).join("");
+
+      if (q) {
+        html += `
+          <div class="resultado-google-item" onclick="marcarComoProductoNuevoCompra(this)">
+            <div style="color:#0d8a52; font-weight:bold;">➕ Registrar "${input.value.trim()}" como producto nuevo</div>
+            <div class="resultado-google-meta">Se asignará código correlativo y se guardará en catálogo e inventario</div>
+          </div>
+        `;
+      }
+
+      if (!html) { box.style.display = "none"; return; }
+      box.innerHTML = html;
+      box.style.display = "block";
+    }
+
+    function elegirProductoCompraDesdeBuscador(itemEl, codigoEncoded) {
+      const codigo = normalizarCodigo(decodeURIComponent(codigoEncoded));
+      const tr = itemEl.closest("tr");
+      const prod = buscarProductoPorCodigo(codigo);
+
       if (prod) {
-        tr.querySelector(".c_cod").value = prod.codigo;
-        tr.querySelector(".c_precio").value = Number(prod.precio || 0).toFixed(2);
+        tr.querySelector(".c_desc").value = prod.nombre;
+        const codInp = tr.querySelector(".c_cod");
+        codInp.value = prod.codigo;
+        codInp.disabled = true;
+        tr.querySelector(".c_prodExistente").value = prod.codigo;
+        const precioInp = tr.querySelector(".c_precio");
+        if (Number(prod.precio || 0) > 0) precioInp.value = Number(prod.precio).toFixed(2);
+      }
+
+      tr.querySelector(".c_prodResultados").style.display = "none";
+      calcularTotalesCompra();
+    }
+
+    function marcarComoProductoNuevoCompra(itemEl) {
+      const tr = itemEl.closest("tr");
+      const codInp = tr.querySelector(".c_cod");
+      codInp.disabled = false;
+      codInp.value = obtenerSiguienteCodigoProducto(obtenerCodigosEnFilasCompra(tr));
+      tr.querySelector(".c_prodExistente").value = "";
+      tr.querySelector(".c_prodResultados").style.display = "none";
+    }
+
+    function validarCambioCodigoCompra(codInput) {
+      const tr = codInput.closest("tr");
+      const descInp = tr.querySelector(".c_desc");
+      const codNorm = normalizarCodigo(codInput.value);
+      const existente = buscarProductoPorCodigo(codNorm);
+      if (existente && !descInp.value.trim()) {
+        descInp.value = existente.nombre;
+        codInput.disabled = true;
       }
     }
 
@@ -1673,195 +2115,205 @@
       actualizarResumenPagoCompra();
     }
 
+    async function revertirCompraParcial(compraId) {
+      if (!compraId) return;
+      try {
+        await db.from("detalle_compras").delete().eq("compra_id", compraId);
+        await db.from("compras").delete().eq("id", compraId);
+      } catch (e) {
+        console.error("Error revirtiendo compra fallida:", e);
+      }
+    }
+
     async function registrarCompra() {
+      if (guardandoCompra) return;
+      const btn = document.getElementById("btnRegistrarCompra");
+
       const proveedor = document.getElementById("c_proveedorSelect").value;
       const factura = document.getElementById("c_factura").value.trim();
       const tipoPago = document.getElementById("c_tipoPago").value;
       const diasCredito = parseInt(document.getElementById("c_diasCredito").value, 10) || 0;
       const noTransferencia = document.getElementById("c_noTransferencia").value.trim();
 
-      if (!proveedor) {
-        alert("Seleccione un proveedor.");
-        return;
-      }
+      if (!proveedor) { mostrarAviso("Seleccione un proveedor.", "error"); return; }
+      if (!factura) { mostrarAviso("Ingrese el No. de Factura / Documento.", "error"); return; }
 
       const items = [];
+      const codigosEnEstaCompra = new Set();
+      const nombresEnEstaCompra = new Set();
+
       for (const tr of document.querySelectorAll("#cuerpoTablaCompras tr")) {
         const nombre = tr.querySelector(".c_desc").value.trim();
-        const codigo = tr.querySelector(".c_cod").value.trim();
+        const codigo = normalizarCodigo(tr.querySelector(".c_cod").value);
         const lote = tr.querySelector(".c_lote").value.trim() || "L01";
         const vencimiento = tr.querySelector(".c_venc").value || "2026-12-31";
         const cantidad = parseInt(tr.querySelector(".c_cant").value, 10) || 0;
         const costo = parseFloat(tr.querySelector(".c_costo").value) || 0;
-        const precio = parseFloat(tr.querySelector(".c_precio").value) || 0;
+        const precioRaw = tr.querySelector(".c_precio").value.trim();
+        const precio = parseFloat(precioRaw);
 
         if (!nombre && !codigo) continue;
-
         if (!nombre || !codigo || cantidad <= 0) {
-          alert("Complete descripción, código y cantidad mayor a 0 en todas las filas.");
+          mostrarAviso("Complete descripción, código y cantidad mayor a 0 en todas las filas.", "error");
           return;
         }
-
+        if (precioRaw === "" || isNaN(precio) || precio <= 0) {
+          mostrarAviso(`Error en "${nombre}": debe ingresar un Precio de Venta mayor a Q 0.00.`, "error");
+          return;
+        }
         if (precio <= costo) {
-          alert(`Restricción de margen en "${nombre}": el Precio Venta (Q ${precio.toFixed(2)}) debe ser MAYOR al Costo Unitario (Q ${costo.toFixed(2)}).`);
+          mostrarAviso(`Error en "${nombre}": el Precio de Venta (Q ${precio.toFixed(2)}) no puede ser menor o igual al Costo Unitario (Q ${costo.toFixed(2)}).`, "error");
           return;
         }
 
-        items.push({
-          codigo,
-          nombre,
-          lote,
-          vencimiento,
-          cantidad,
-          costo,
-          precio,
-          subtotal: cantidad * costo
-        });
-      }
+        const existentePorCodigo = buscarProductoPorCodigo(codigo);
+        const existentePorNombre = buscarProductoPorNombre(nombre);
 
-      if (!items.length) {
-        alert("Agregue al menos un producto válido a la compra.");
-        return;
-      }
-
-      const total = items.reduce((acc, it) => acc + it.subtotal, 0);
-      const fechaIso = new Date().toISOString();
-
-      const { data: compraInsertada, error: errCompra } = await db
-        .from("compras")
-        .insert([{
-          fecha_hora: fechaIso,
-          proveedor,
-          factura: factura || null,
-          tipo_pago: tipoPago,
-          dias_credito: tipoPago === "Crédito" ? diasCredito : 0,
-          no_transferencia: tipoPago === "Transferencia" ? (noTransferencia || null) : null,
-          total,
-          items
-        }])
-        .select("id")
-        .single();
-
-      if (errCompra || !compraInsertada) {
-        alert("Error al registrar compra en Supabase: " + (errCompra ? errCompra.message : "No se obtuvo ID"));
-        return;
-      }
-
-      const compraId = compraInsertada.id;
-
-      const filasDetalle = items.map(it => ({
-        compra_id: compraId,
-        codigo_producto: it.codigo,
-        nombre_producto: it.nombre,
-        lote: it.lote,
-        fecha_vencimiento: it.vencimiento || null,
-        cantidad: it.cantidad,
-        costo_unitario: it.costo,
-        precio_venta: it.precio,
-        subtotal: it.subtotal
-      }));
-
-      const { error: errDetalle } = await db.from("detalle_compras").insert(filasDetalle);
-      if (errDetalle) {
-        alert("La compra se guardó, pero hubo error en detalle_compras: " + errDetalle.message);
-        return;
-      }
-
-      for (const it of items) {
-        const { data: invExistentes, error: errBusqInv } = await db
-          .from("inventario")
-          .select("*")
-          .eq("codigo", it.codigo)
-          .limit(1);
-
-        if (errBusqInv) {
-          alert(`Error consultando inventario para ${it.nombre}: ` + errBusqInv.message);
+        if (existentePorCodigo && normalizarTexto(existentePorCodigo.nombre) !== normalizarTexto(nombre)) {
+          mostrarAviso(`El código ${codigo} ya está registrado con "${existentePorCodigo.nombre}".`, "error");
+          return;
+        }
+        if (existentePorNombre && normalizarCodigo(existentePorNombre.codigo) !== codigo) {
+          mostrarAviso(`"${existentePorNombre.nombre}" ya tiene el código ${existentePorNombre.codigo}.`, "error");
           return;
         }
 
-        const actualInv = invExistentes && invExistentes.length > 0 ? invExistentes[0] : null;
+        codigosEnEstaCompra.add(codigo);
+        nombresEnEstaCompra.add(normalizarTexto(nombre));
 
-        if (actualInv) {
-          const nuevoStock = Number(actualInv.stock || 0) + it.cantidad;
-          const { error: errUpdInv } = await db
-            .from("inventario")
-            .update({
-              nombre: it.nombre,
-              lote: it.lote,
-              vencimiento: it.vencimiento,
-              costo: it.costo,
-              precio: it.precio,
-              stock: nuevoStock
-            })
-            .eq("id", actualInv.id);
-
-          if (errUpdInv) {
-            alert(`Error sumando stock de ${it.nombre} al inventario: ` + errUpdInv.message);
-            return;
-          }
-        } else {
-          const { error: errInsInv } = await db.from("inventario").insert([{
-            codigo: it.codigo,
-            nombre: it.nombre,
-            lote: it.lote,
-            vencimiento: it.vencimiento,
-            costo: it.costo,
-            precio: it.precio,
-            stock: it.cantidad
-          }]);
-
-          if (errInsInv) {
-            alert(`Error insertando ${it.nombre} en inventario: ` + errInsInv.message);
-            return;
-          }
-        }
-
-        const { data: prodExistentes } = await db
-          .from("productos")
-          .select("*")
-          .eq("codigo", it.codigo)
-          .limit(1);
-
-        const actualProd = prodExistentes && prodExistentes.length > 0 ? prodExistentes[0] : null;
-
-        if (actualProd) {
-          const stockProd = Number(actualProd.stock || 0) + it.cantidad;
-          await db
-            .from("productos")
-            .update({
-              nombre: it.nombre,
-              lote: it.lote,
-              vencimiento: it.vencimiento,
-              costo: it.costo,
-              precio: it.precio,
-              stock: stockProd
-            })
-            .eq("id", actualProd.id);
-        } else {
-          await db.from("productos").insert([{
-            codigo: it.codigo,
-            "código": it.codigo,
-            nombre: it.nombre,
-            lote: it.lote,
-            vencimiento: it.vencimiento,
-            costo: it.costo,
-            precio: it.precio,
-            stock: it.cantidad
-          }]);
-        }
+        items.push({ codigo, nombre, lote, vencimiento, cantidad, costo, precio, subtotal: cantidad * costo });
       }
 
-      document.getElementById("c_factura").value = "";
-      document.getElementById("c_noTransferencia").value = "";
-      document.getElementById("cuerpoTablaCompras").innerHTML = "";
-      agregarFilaCompra();
-      await cargarTodoDesdeSupabase();
-      alert("Compra registrada correctamente");
+      if (!items.length) { mostrarAviso("Agregue al menos un producto válido a la compra.", "error"); return; }
+
+      guardandoCompra = true;
+      if (btn) btn.disabled = true;
+      let compraId = null;
+
+      try {
+        const total = items.reduce((acc, it) => acc + it.subtotal, 0);
+        const fechaIso = new Date().toISOString();
+
+        const { data: compraInsertada, error: errCompra } = await db
+          .from("compras")
+          .insert([{
+            fecha_hora: fechaIso, proveedor, factura, tipo_pago: tipoPago,
+            dias_credito: tipoPago === "Crédito" ? diasCredito : 0,
+            no_transferencia: tipoPago === "Transferencia" ? (noTransferencia || null) : null,
+            total, items
+          }])
+          .select("id")
+          .single();
+
+        if (errCompra || !compraInsertada) {
+          mostrarAviso("No se guardó la compra: " + (errCompra ? errCompra.message : "No se obtuvo ID"), "error");
+          return;
+        }
+        compraId = compraInsertada.id;
+
+        const filasDetalle = items.map(it => ({
+          compra_id: compraId, factura, codigo_producto: it.codigo, nombre_producto: it.nombre,
+          lote: it.lote, fecha_vencimiento: it.vencimiento || null, cantidad: it.cantidad,
+          costo_unitario: it.costo, precio_venta: it.precio, subtotal: it.subtotal
+        }));
+
+        const { error: errDetalle } = await db.from("detalle_compras").insert(filasDetalle);
+        if (errDetalle) {
+          await revertirCompraParcial(compraId);
+          mostrarAviso("Error en detalle_compras: " + errDetalle.message, "error");
+          return;
+        }
+
+        for (const it of items) {
+          const { data: invExistentes, error: errBusqInv } = await db
+            .from("inventario").select("*").eq("codigo", it.codigo);
+
+          if (errBusqInv) {
+            await revertirCompraParcial(compraId);
+            mostrarAviso(`Error consultando inventario de ${it.nombre}: ` + errBusqInv.message, "error");
+            return;
+          }
+
+          const filasInv = invExistentes || [];
+          const loteCoincidente = filasInv.find(row =>
+            normalizarTexto(row.lote || "L01") === normalizarTexto(it.lote) &&
+            String(row.vencimiento || "").slice(0, 10) === String(it.vencimiento || "").slice(0, 10)
+          );
+
+          if (loteCoincidente) {
+            const nuevoStock = Number(loteCoincidente.stock || 0) + it.cantidad;
+            const { error: errUpdInv } = await db
+              .from("inventario")
+              .update({ nombre: it.nombre, costo: it.costo, precio: it.precio, stock: nuevoStock })
+              .eq("id", loteCoincidente.id);
+            if (errUpdInv) {
+              await revertirCompraParcial(compraId);
+              mostrarAviso(`Error actualizando lote de ${it.nombre}: ` + errUpdInv.message, "error");
+              return;
+            }
+          } else {
+            const { error: errInsInv } = await db.from("inventario").insert([{
+              codigo: it.codigo, nombre: it.nombre, lote: it.lote, vencimiento: it.vencimiento,
+              costo: it.costo, precio: it.precio, stock: it.cantidad
+            }]);
+            if (errInsInv) {
+              await revertirCompraParcial(compraId);
+              mostrarAviso(`Error insertando lote de ${it.nombre}: ` + errInsInv.message, "error");
+              return;
+            }
+          }
+
+          const { data: prodExistentes, error: errBusqProd } = await db
+            .from("productos").select("*").eq("codigo", it.codigo).limit(1);
+
+          if (errBusqProd) {
+            await revertirCompraParcial(compraId);
+            mostrarAviso(`Error consultando catálogo de ${it.nombre}: ` + errBusqProd.message, "error");
+            return;
+          }
+
+          const actualProd = prodExistentes && prodExistentes.length > 0 ? prodExistentes[0] : null;
+          if (actualProd) {
+            const stockProd = Number(actualProd.stock || 0) + it.cantidad;
+            const { error: errUpdProd } = await db
+              .from("productos")
+              .update({ nombre: it.nombre, lote: it.lote, vencimiento: it.vencimiento, costo: it.costo, precio: it.precio, stock: stockProd })
+              .eq("id", actualProd.id);
+            if (errUpdProd) {
+              await revertirCompraParcial(compraId);
+              mostrarAviso(`Error actualizando catálogo de ${it.nombre}: ` + errUpdProd.message, "error");
+              return;
+            }
+          } else {
+            const { error: errInsProd } = await db.from("productos").insert([{
+              codigo: it.codigo, nombre: it.nombre, lote: it.lote, vencimiento: it.vencimiento,
+              costo: it.costo, precio: it.precio, stock: it.cantidad
+            }]);
+            if (errInsProd) {
+              await revertirCompraParcial(compraId);
+              mostrarAviso(`Error insertando catálogo de ${it.nombre}: ` + errInsProd.message, "error");
+              return;
+            }
+          }
+        }
+
+        document.getElementById("c_factura").value = "";
+        document.getElementById("c_noTransferencia").value = "";
+        document.getElementById("cuerpoTablaCompras").innerHTML = "";
+        await cargarTodoDesdeSupabase();
+        agregarFilaCompra();
+        mostrarAviso("Compra registrada correctamente en compras, detalle_compras, inventario y catálogo de productos.", "exito");
+      } finally {
+        guardandoCompra = false;
+        if (btn) btn.disabled = false;
+      }
     }
 
     function renderizarHistorialCompras() {
       const tbody = document.getElementById("cuerpoHistorialCompras");
+      const q = normalizarTexto(document.getElementById("c_buscarHistorialInput")?.value || "");
       tbody.innerHTML = "";
+
       historialCompras.forEach((c, idx) => {
         const detallePago = c.tipoPago === "Crédito"
           ? `Crédito (${c.diasCredito} días)`
@@ -1869,11 +2321,14 @@
             ? `Transferencia (${c.noTransferencia || "-"})`
             : c.tipoPago;
         const numFac = c.factura || `COMP-${c.id || idx + 1}`;
+        const textoBusqueda = normalizarTexto([c.fechaHora, c.proveedor, numFac, detallePago, textoItemsBusqueda(c.items)].join(" "));
+        if (q && !textoBusqueda.includes(q)) return;
+
         tbody.innerHTML += `
           <tr>
             <td>${c.fechaHora}</td>
             <td>${c.proveedor}</td>
-            <td><a href="javascript:void(0)" onclick="abrirModalCompra(${idx})" style="font-weight:bold; color:#0275d8; text-decoration:underline;">${numFac}</a></td>
+            <td><a href="javascript:void(0)" onclick="abrirModalCompraPorId('${encodeURIComponent(String(c.id ?? idx))}')" style="font-weight:bold; color:#0275d8; text-decoration:underline;">${numFac}</a></td>
             <td>${detallePago}</td>
             <td><b>Q ${Number(c.total || 0).toFixed(2)}</b></td>
           </tr>
@@ -1881,20 +2336,22 @@
       });
     }
 
+    function abrirModalCompraPorId(claveEncoded) {
+      const clave = decodeURIComponent(claveEncoded);
+      const idx = historialCompras.findIndex((c, i) => String(c.id ?? i) === clave);
+      if (idx !== -1) abrirModalCompra(idx);
+    }
+
     function abrirModalCompra(index) {
       const compra = historialCompras[index];
       if (!compra) return;
 
-      document.getElementById("modal-compra-titulo").textContent =
-        `Detalle de Compra — Factura: ${compra.factura || "S/N"}`;
-      document.getElementById("modal-compra-info").textContent =
-        `Proveedor: ${compra.proveedor || "-"} | Fecha: ${compra.fechaHora || "-"} | Pago: ${compra.tipoPago || "-"}`;
+      document.getElementById("modal-compra-titulo").textContent = `Detalle de Compra — Factura: ${compra.factura || "S/N"}`;
+      document.getElementById("modal-compra-info").textContent = `Proveedor: ${compra.proveedor || "-"} | Fecha: ${compra.fechaHora || "-"} | Pago: ${compra.tipoPago || "-"}`;
 
       const tbody = document.getElementById("modal-compra-items");
       tbody.innerHTML = "";
-
-      const items = Array.isArray(compra.items) ? compra.items : [];
-      items.forEach(it => {
+      (Array.isArray(compra.items) ? compra.items : []).forEach(it => {
         const cant = Number(it.cantidad || 0);
         const costo = Number(it.costo || 0);
         const precio = Number(it.precio || 0);
@@ -1913,8 +2370,7 @@
         `;
       });
 
-      document.getElementById("modal-compra-total").textContent =
-        `Total Compra: Q ${Number(compra.total || 0).toFixed(2)}`;
+      document.getElementById("modal-compra-total").textContent = `Total Compra: Q ${Number(compra.total || 0).toFixed(2)}`;
       document.getElementById("modal-compra").style.display = "flex";
     }
 
@@ -1922,6 +2378,7 @@
       document.getElementById("modal-compra").style.display = "none";
     }
 
+    /* VENTAS */
     function cambiarOpcionPagoVenta() {
       const tipo = document.getElementById("v_tipoPago").value;
       document.getElementById("v_contenedorDiasCredito").style.display = tipo === "Crédito" ? "block" : "none";
@@ -1944,23 +2401,15 @@
       }
     }
 
-    /* BUSCADOR DE PRODUCTO TIPO GOOGLE EN VENTAS */
     function agregarFilaVenta() {
       const tbody = document.getElementById("cuerpoTablaVentas");
       const tr = document.createElement("tr");
-
       tr.innerHTML = `
         <td>
           <div class="buscador-google-wrap">
-            <input
-              type="text"
-              class="buscador-google-input v_prodBuscar"
-              placeholder="Escribe nombre, código o lote..."
-              oninput="filtrarProductosVentaTipoGoogle(this)"
-              onfocus="filtrarProductosVentaTipoGoogle(this)"
-              autocomplete="off"
-            >
+            <input type="text" class="buscador-google-input v_prodBuscar" placeholder="Escribe nombre, código o lote..." oninput="filtrarProductosVentaTipoGoogle(this)" onfocus="filtrarProductosVentaTipoGoogle(this)" autocomplete="off">
             <input type="hidden" class="v_prodCodigo" value="">
+            <input type="hidden" class="v_precioMinInv" value="0">
             <div class="resultados-google-box v_prodResultados"></div>
           </div>
         </td>
@@ -1981,45 +2430,40 @@
       const box = tr.querySelector(".v_prodResultados");
       const q = normalizarTexto(input.value);
       const agrupados = obtenerProductosAgrupadosPEPS();
-
-      const coincidencias = agrupados.filter(p => {
-        if (!q) return true;
-        return (
-          normalizarTexto(p.nombre).includes(q) ||
-          normalizarTexto(p.codigo).includes(q) ||
-          normalizarTexto(p.lotePEPS).includes(q)
-        );
-      });
+      const coincidencias = agrupados.filter(p => !q || normalizarTexto(p.nombre).includes(q) || normalizarTexto(p.codigo).includes(q) || normalizarTexto(p.lotePEPS).includes(q));
 
       if (!coincidencias.length) {
-        box.innerHTML = `<div class="resultado-google-item"><span class="resultado-google-meta">Sin coincidencias para "${input.value}"</span></div>`;
+        box.innerHTML = `<div class="resultado-google-item"><span class="resultado-google-meta">Sin stock disponible para "${input.value}"</span></div>`;
         box.style.display = "block";
         return;
       }
 
-      box.innerHTML = coincidencias.slice(0, 10).map(p => `
-        <div class="resultado-google-item" onclick="elegirProductoVentaDesdeBuscador(this, '${encodeURIComponent(p.codigo)}')">
-          <div><b>${p.nombre}</b> <span class="resultado-google-meta">(${p.codigo})</span></div>
-          <div class="resultado-google-meta">Stock: <b>${p.stockTotal}</b> · Lote PEPS: <b>${p.lotePEPS}</b> · Q ${Number(p.precio || 0).toFixed(2)}</div>
-        </div>
-      `).join("");
+      box.innerHTML = coincidencias.slice(0, 10).map(p => {
+        const precioVig = obtenerPrecioVigenteProducto(p.codigo, p);
+        return `
+          <div class="resultado-google-item" onclick="elegirProductoVentaDesdeBuscador(this, '${encodeURIComponent(p.codigo)}')">
+            <div><b>${p.nombre}</b> <span class="resultado-google-meta">(${p.codigo})</span></div>
+            <div class="resultado-google-meta">Stock: <b>${p.stockTotal}</b> · Lote PEPS: <b>${p.lotePEPS}</b> · Precio Inv: <b>Q ${Number(precioVig || 0).toFixed(2)}</b></div>
+          </div>
+        `;
+      }).join("");
       box.style.display = "block";
     }
 
     function elegirProductoVentaDesdeBuscador(itemEl, codigoEncoded) {
-      const codigo = decodeURIComponent(codigoEncoded);
+      const codigo = normalizarCodigo(decodeURIComponent(codigoEncoded));
       const tr = itemEl.closest("tr");
-      const prod = obtenerProductosAgrupadosPEPS().find(p => p.codigo === codigo);
-
+      const prod = obtenerProductosAgrupadosPEPS().find(p => normalizarCodigo(p.codigo) === codigo);
       if (prod) {
+        const precioInv = obtenerPrecioVigenteProducto(prod.codigo, prod);
         tr.querySelector(".v_prodBuscar").value = prod.nombre;
         tr.querySelector(".v_prodCodigo").value = prod.codigo;
+        tr.querySelector(".v_precioMinInv").value = String(precioInv);
         tr.querySelector(".v_cod").textContent = prod.codigo;
         tr.querySelector(".v_lote").textContent = prod.lotePEPS || "-";
         tr.querySelector(".v_venc").textContent = prod.vencimientoPEPS || "-";
-        tr.querySelector(".v_precio").value = Number(prod.precio || 0).toFixed(2);
+        tr.querySelector(".v_precio").value = Number(precioInv || 0).toFixed(2);
       }
-
       tr.querySelector(".v_prodResultados").style.display = "none";
       calcularTotalesVenta();
     }
@@ -2046,48 +2490,31 @@
       const tipoPago = document.getElementById("v_tipoPago").value;
       const diasCredito = parseInt(document.getElementById("v_diasCredito").value, 10) || 0;
 
-      if (!clienteNombre || selCliente.value === "") {
-        alert("Busque y seleccione un cliente.");
-        return;
-      }
+      if (!clienteNombre || selCliente.value === "") { mostrarAviso("Busque y seleccione un cliente.", "error"); return; }
 
       const agrupados = obtenerProductosAgrupadosPEPS();
       const items = [];
       for (const tr of document.querySelectorAll("#cuerpoTablaVentas tr")) {
-        let codigo = tr.querySelector(".v_prodCodigo")?.value.trim() || "";
+        let codigo = normalizarCodigo(tr.querySelector(".v_prodCodigo")?.value || "");
         const textoProd = tr.querySelector(".v_prodBuscar")?.value.trim() || "";
         if (!codigo && textoProd) {
-          const matchExacto = agrupados.find(p =>
-            normalizarTexto(p.nombre) === normalizarTexto(textoProd) ||
-            normalizarTexto(p.codigo) === normalizarTexto(textoProd)
-          );
+          const matchExacto = agrupados.find(p => normalizarTexto(p.nombre) === normalizarTexto(textoProd) || normalizarCodigo(p.codigo) === normalizarCodigo(textoProd));
           if (matchExacto) codigo = matchExacto.codigo;
         }
-
         const cantidad = parseInt(tr.querySelector(".v_cant").value, 10) || 0;
         const precio = parseFloat(tr.querySelector(".v_precio").value) || 0;
-        const prod = agrupados.find(p => p.codigo === codigo);
+        const prod = agrupados.find(p => normalizarCodigo(p.codigo) === codigo);
 
         if (codigo && prod && cantidad > 0) {
-          if (cantidad > Number(prod.stockTotal || 0)) {
-            alert(`Stock insuficiente para ${prod.nombre}. Disponible total: ${prod.stockTotal}`);
-            return;
-          }
-          items.push({
-            codigo: prod.codigo,
-            nombre: prod.nombre,
-            lote: prod.lotePEPS,
-            cantidad,
-            precio,
-            subtotal: cantidad * precio
-          });
+          const precioInventario = obtenerPrecioVigenteProducto(prod.codigo, prod);
+          if (precioInventario <= 0) { mostrarAviso(`"${prod.nombre}" no tiene precio de inventario mayor a Q 0.00.`, "error"); return; }
+          if (precio < precioInventario) { mostrarAviso(`El precio de "${prod.nombre}" (Q ${precio.toFixed(2)}) es menor al precio de inventario (Q ${precioInventario.toFixed(2)}).`, "error"); return; }
+          if (cantidad > Number(prod.stockTotal || 0)) { mostrarAviso(`Stock insuficiente para ${prod.nombre}. Disponible: ${prod.stockTotal}`, "error"); return; }
+          items.push({ codigo: prod.codigo, nombre: prod.nombre, lote: prod.lotePEPS, cantidad, precio, subtotal: cantidad * precio });
         }
       }
 
-      if (!items.length) {
-        alert("Busque y seleccione al menos un producto válido del listado.");
-        return;
-      }
+      if (!items.length) { mostrarAviso("Busque y seleccione al menos un producto válido.", "error"); return; }
 
       const total = items.reduce((acc, it) => acc + it.subtotal, 0);
       const numeroPedido = "PED-" + Date.now().toString().slice(-6);
@@ -2095,36 +2522,31 @@
       const { data: ventaInsertada, error: errVenta } = await db
         .from("ventas")
         .insert([{
-          numero_pedido: numeroPedido,
-          cliente_codigo: codigoCliente,
-          cliente_nombre: clienteNombre,
-          cliente_celular: celular,
-          cliente_direccion: direccion,
-          tipo_pago: tipoPago,
+          numero_pedido: numeroPedido, cliente_codigo: codigoCliente, cliente_nombre: clienteNombre,
+          cliente_celular: celular, cliente_direccion: direccion, tipo_pago: tipoPago,
           dias_credito: tipoPago === "Crédito" ? diasCredito : 0,
           saldo_pendiente: tipoPago === "Crédito" ? total : 0,
-          total,
-          estatus: "Solicitado",
-          items
+          total, estatus: "Solicitado", items
         }])
         .select()
         .single();
 
-      if (errVenta) {
-        alert("Error al guardar pedido en Supabase: " + errVenta.message);
-        return;
-      }
+      if (errVenta) { mostrarAviso("Error al guardar pedido: " + errVenta.message, "error"); return; }
 
       if (ventaInsertada?.id) {
-        const filasDetalle = items.map(it => ({
-          venta_id: ventaInsertada.id,
-          codigo_producto: it.codigo,
-          nombre_producto: it.nombre,
-          cantidad: it.cantidad,
-          precio_unitario: it.precio,
-          subtotal: it.subtotal
+        const filasDetalleConPedido = items.map(it => ({
+          venta_id: ventaInsertada.id, numero_pedido: numeroPedido, codigo_producto: it.codigo,
+          nombre_producto: it.nombre, cantidad: it.cantidad, precio_unitario: it.precio, subtotal: it.subtotal
         }));
-        await db.from("detalle_ventas").insert(filasDetalle);
+        let { error: errDet } = await db.from("detalle_ventas").insert(filasDetalleConPedido);
+        if (errDet && /column/i.test(errDet.message)) {
+          const filasSinPed = items.map(it => ({
+            venta_id: ventaInsertada.id, codigo_producto: it.codigo, nombre_producto: it.nombre,
+            cantidad: it.cantidad, precio_unitario: it.precio, subtotal: it.subtotal
+          }));
+          ({ error: errDet } = await db.from("detalle_ventas").insert(filasSinPed));
+        }
+        if (errDet) { mostrarAviso("Error guardando detalle_ventas: " + errDet.message, "error"); return; }
       }
 
       document.getElementById("v_buscarClienteInput").value = "";
@@ -2139,28 +2561,25 @@
       agregarFilaVenta();
 
       await cargarTodoDesdeSupabase();
-      alert(`Pedido ${numeroPedido} enviado a bodega.`);
+      mostrarAviso(`Pedido ${numeroPedido} enviado a bodega.`, "exito");
     }
 
     function renderizarHistorialVentas() {
       const tbody = document.getElementById("cuerpoHistorialVentas");
+      const q = normalizarTexto(document.getElementById("v_buscarHistorialInput")?.value || "");
       tbody.innerHTML = "";
-      historialVentas.forEach((v, idx) => {
-        const badgeClass = v.estatus === "Entregado"
-          ? "badge-entregado"
-          : v.estatus === "Completado"
-            ? "badge-completado"
-            : v.estatus === "Cancelado"
-              ? "badge-cancelado"
-              : "badge-solicitado";
 
+      historialVentas.forEach((v) => {
         const infoPago = v.tipoPago === "Crédito"
           ? `Crédito (${v.diasCredito}d) - Saldo: Q ${Number(v.saldoPendiente || 0).toFixed(2)}`
           : v.tipoPago;
+        const textoBusqueda = normalizarTexto([v.numeroPedido, v.fechaHora, v.cliente, v.codigoCliente, v.celular, infoPago, v.estatus, textoItemsBusqueda(v.items)].join(" "));
+        if (q && !textoBusqueda.includes(q)) return;
 
+        const badgeClass = v.estatus === "Entregado" ? "badge-entregado" : v.estatus === "Completado" ? "badge-completado" : v.estatus === "Cancelado" ? "badge-cancelado" : "badge-solicitado";
         tbody.innerHTML += `
           <tr>
-            <td><a href="javascript:void(0)" onclick="abrirModalPedido(${idx})" style="font-weight:bold; color:#0275d8;">${v.numeroPedido}</a></td>
+            <td><a href="javascript:void(0)" onclick="abrirModalPedidoPorId('${encodeURIComponent(String(v.id ?? v.numeroPedido))}')" style="font-weight:bold; color:#0275d8;">${v.numeroPedido}</a></td>
             <td>${v.fechaHora}</td>
             <td>${v.cliente}</td>
             <td>${infoPago}</td>
@@ -2171,7 +2590,12 @@
       });
     }
 
-    /* CARGA DETALLE REAL DESDE detalle_ventas AL ABRIR EL MODAL */
+    function abrirModalPedidoPorId(claveEncoded) {
+      const clave = decodeURIComponent(claveEncoded);
+      const idx = historialVentas.findIndex(v => String(v.id ?? v.numeroPedido) === clave);
+      if (idx !== -1) abrirModalPedido(idx);
+    }
+
     async function abrirModalPedido(idx) {
       pedidoActivoIndex = idx;
       const v = historialVentas[idx];
@@ -2181,49 +2605,36 @@
       let totalCalculado = Number(v.total || 0);
 
       if (v.id !== undefined && v.id !== null) {
-        const { data: detRows, error: errDet } = await db
-          .from("detalle_ventas")
-          .select("*")
-          .eq("venta_id", v.id)
-          .order("id", { ascending: true });
-
+        const { data: detRows, error: errDet } = await db.from("detalle_ventas").select("*").eq("venta_id", v.id).order("id", { ascending: true });
         if (!errDet && Array.isArray(detRows) && detRows.length > 0) {
           itemsParaMostrar = detRows.map(d => {
             const cant = Number(d.cantidad || 0);
             const precio = Number(d.precio_unitario || 0);
-            const sub = d.subtotal !== null && d.subtotal !== undefined
-              ? Number(d.subtotal)
-              : cant * precio;
-            const prevItem = (v.items || []).find(it => it.codigo === d.codigo_producto);
+            const sub = d.subtotal !== null && d.subtotal !== undefined ? Number(d.subtotal) : cant * precio;
+            const prevItem = (v.items || []).find(it => normalizarCodigo(it.codigo) === normalizarCodigo(d.codigo_producto));
             return {
+              numeroPedido: d.numero_pedido || v.numeroPedido || "-",
               codigo: d.codigo_producto || "-",
               nombre: d.nombre_producto || "-",
               lote: prevItem?.lote || "PEPS",
               lotesUsados: prevItem?.lotesUsados || "",
-              cantidad: cant,
-              precio: precio,
-              subtotal: sub
+              cantidad: cant, precio, subtotal: sub
             };
           });
-
           const sumaDetalle = itemsParaMostrar.reduce((acc, it) => acc + Number(it.subtotal || 0), 0);
-          if (sumaDetalle > 0) {
-            totalCalculado = sumaDetalle;
-          }
+          if (sumaDetalle > 0) totalCalculado = sumaDetalle;
           v.items = itemsParaMostrar;
           v.total = totalCalculado;
         }
       }
 
       document.getElementById("modal-titulo-pedido").textContent = `Pedido ${v.numeroPedido} — ${v.estatus}`;
-      document.getElementById("modal-info-cliente").textContent =
-        `Cliente: ${v.cliente} | Celular: ${v.celular || "-"} | Dirección: ${v.direccion || "-"} | Total: Q ${Number(totalCalculado).toFixed(2)}`;
+      document.getElementById("modal-info-cliente").textContent = `Cliente: ${v.cliente} | Celular: ${v.celular || "-"} | Dirección: ${v.direccion || "-"} | Total: Q ${Number(totalCalculado).toFixed(2)}`;
 
       const panelCred = document.getElementById("modal-panel-credito");
       if (v.tipoPago === "Crédito") {
         panelCred.style.display = "block";
-        document.getElementById("modal-info-credito").textContent =
-          `Plazo: ${v.diasCredito} días | Saldo pendiente actual: Q ${Number(v.saldoPendiente || 0).toFixed(2)}`;
+        document.getElementById("modal-info-credito").textContent = `Plazo: ${v.diasCredito} días | Saldo pendiente actual: Q ${Number(v.saldoPendiente || 0).toFixed(2)}`;
       } else {
         panelCred.style.display = "none";
       }
@@ -2233,6 +2644,7 @@
       itemsParaMostrar.forEach(it => {
         cuerpoItems.innerHTML += `
           <tr>
+            <td><b>${it.numeroPedido || v.numeroPedido || "-"}</b></td>
             <td>${it.codigo}</td>
             <td>${it.nombre}</td>
             <td>${it.lotesUsados || it.lote || "PEPS"}</td>
@@ -2261,85 +2673,33 @@
     async function facturarPedidoActual() {
       if (pedidoActivoIndex === null || !historialVentas[pedidoActivoIndex]) return;
       const pedido = historialVentas[pedidoActivoIndex];
-
-      const estadoActual = pedido.estatus || "Solicitado";
-      const nuevoEstatus = estadoActual === "Solicitado" ? "Facturado" : estadoActual;
+      const nuevoEstatus = (pedido.estatus || "Solicitado") === "Solicitado" ? "Facturado" : pedido.estatus;
 
       if (pedido.id !== undefined) {
-        const { error } = await db
-          .from("ventas")
-          .update({ estatus: nuevoEstatus, total: Number(pedido.total || 0), items: pedido.items || [] })
-          .eq("id", pedido.id);
-
-        if (error) {
-          alert("Error al actualizar estado de facturación en Supabase: " + error.message);
-          return;
-        }
+        const { error } = await db.from("ventas").update({ estatus: nuevoEstatus, total: Number(pedido.total || 0), items: pedido.items || [] }).eq("id", pedido.id);
+        if (error) { mostrarAviso("Error al actualizar estado de facturación: " + error.message, "error"); return; }
       }
 
       pedido.estatus = nuevoEstatus;
       await cargarTodoDesdeSupabase();
 
-      const items = Array.isArray(pedido.items) ? pedido.items : [];
-      const filasHtml = items.map(it => {
+      const filasHtml = (Array.isArray(pedido.items) ? pedido.items : []).map(it => {
         const cant = Number(it.cantidad || 0);
         const precio = Number(it.precio || 0);
         const sub = Number(it.subtotal ?? (cant * precio));
-        return `
-          <tr>
-            <td>${it.codigo || "-"}</td>
-            <td>${it.nombre || it.descripcion || "-"}</td>
-            <td>${cant}</td>
-            <td>Q ${precio.toFixed(2)}</td>
-            <td>Q ${sub.toFixed(2)}</td>
-          </tr>
-        `;
+        return `<tr><td>${it.codigo || "-"}</td><td>${it.nombre || it.descripcion || "-"}</td><td>${cant}</td><td>Q ${precio.toFixed(2)}</td><td>Q ${sub.toFixed(2)}</td></tr>`;
       }).join("");
 
       const ventanaFactura = window.open("", "_blank", "width=750,height=650");
       if (ventanaFactura) {
         ventanaFactura.document.write(`
-          <!DOCTYPE html>
-          <html lang="es">
-          <head>
-            <meta charset="UTF-8">
-            <title>Factura / Pedido ${pedido.numeroPedido || ""}</title>
-            <style>
-              body { font-family: Arial, sans-serif; margin: 24px; color: #222; }
-              h2 { margin: 0 0 6px; color: #0d8a52; }
-              .meta { font-size: 13px; color: #555; margin-bottom: 16px; }
-              table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-              th, td { border: 1px solid #ccc; padding: 8px; text-align: left; font-size: 13px; }
-              th { background: #f3f4f6; }
-              .total { text-align: right; font-size: 16px; font-weight: bold; margin-top: 14px; color: #0d8a52; }
-              .btn-print { margin-top: 18px; padding: 10px 18px; background: #0275d8; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
-              @media print { .btn-print { display: none; } }
-            </style>
-          </head>
-          <body>
-            <h2>CENTRO DISTRIBUIDORA CRUZ</h2>
-            <div class="meta">
-              <b>Documento:</b> ${pedido.numeroPedido || "PEDIDO"} | <b>Estado:</b> ${nuevoEstatus}<br>
-              <b>Fecha:</b> ${pedido.fechaHora || "-"} | <b>Pago:</b> ${pedido.tipoPago || "-"}<br>
-              <b>Cliente:</b> ${pedido.cliente || "-"} (${pedido.codigoCliente || "-"}) | <b>Cel:</b> ${pedido.celular || "-"}<br>
-              <b>Dirección:</b> ${pedido.direccion || "-"}
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Descripción</th>
-                  <th>Cant.</th>
-                  <th>Precio Unit.</th>
-                  <th>Subtotal</th>
-                </tr>
-              </thead>
-              <tbody>${filasHtml}</tbody>
-            </table>
-            <div class="total">Total: Q ${Number(pedido.total || 0).toFixed(2)}</div>
-            <button class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
-          </body>
-          </html>
+          <!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Factura ${pedido.numeroPedido || ""}</title>
+          <style>body{font-family:Arial,sans-serif;margin:24px;color:#222;}h2{margin:0 0 6px;color:#0d8a52;}.meta{font-size:13px;color:#555;margin-bottom:16px;}table{width:100%;border-collapse:collapse;margin-top:10px;}th,td{border:1px solid #ccc;padding:8px;text-align:left;font-size:13px;}th{background:#f3f4f6;}.total{text-align:right;font-size:16px;font-weight:bold;margin-top:14px;color:#0d8a52;}.btn-print{margin-top:18px;padding:10px 18px;background:#0275d8;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold;}@media print{.btn-print{display:none;}}</style></head>
+          <body><h2>CENTRO DISTRIBUIDORA CRUZ</h2>
+          <div class="meta"><b>Documento:</b> ${pedido.numeroPedido || "PEDIDO"} | <b>Estado:</b> ${nuevoEstatus}<br><b>Fecha:</b> ${pedido.fechaHora || "-"} | <b>Pago:</b> ${pedido.tipoPago || "-"}<br><b>Cliente:</b> ${pedido.cliente || "-"} (${pedido.codigoCliente || "-"}) | <b>Cel:</b> ${pedido.celular || "-"}<br><b>Dirección:</b> ${pedido.direccion || "-"}</div>
+          <table><thead><tr><th>Código</th><th>Descripción</th><th>Cant.</th><th>Precio Unit.</th><th>Subtotal</th></tr></thead><tbody>${filasHtml}</tbody></table>
+          <div class="total">Total: Q ${Number(pedido.total || 0).toFixed(2)}</div>
+          <button class="btn-print" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></body></html>
         `);
         ventanaFactura.document.close();
       }
@@ -2351,10 +2711,10 @@
 
       const agrupados = obtenerProductosAgrupadosPEPS();
       for (const it of (v.items || [])) {
-        const prod = agrupados.find(p => p.codigo === it.codigo);
+        const prod = agrupados.find(p => normalizarCodigo(p.codigo) === normalizarCodigo(it.codigo));
         const stockTotal = prod ? Number(prod.stockTotal || 0) : 0;
         if (stockTotal < Number(it.cantidad || 0)) {
-          alert(`Stock insuficiente de ${it.nombre}. Disponible total: ${stockTotal}`);
+          mostrarAviso(`Stock insuficiente de ${it.nombre}. Disponible total: ${stockTotal}`, "error");
           return;
         }
       }
@@ -2362,36 +2722,23 @@
       const itemsActualizados = [];
       for (const it of (v.items || [])) {
         let restante = Number(it.cantidad || 0);
-        const lotesProducto = ordenarLotesPEPS(
-          inventarioGlobal.filter(p => p.codigo === it.codigo && Number(p.stock || 0) > 0)
-        );
+        const lotesProducto = ordenarLotesPEPS(inventarioGlobal.filter(p => normalizarCodigo(p.codigo) === normalizarCodigo(it.codigo) && Number(p.stock || 0) > 0));
         const lotesDescontados = [];
-
         for (const loteRow of lotesProducto) {
           if (restante <= 0) break;
           const disp = Number(loteRow.stock || 0);
           const tomar = Math.min(disp, restante);
-          const nuevoStock = disp - tomar;
           restante -= tomar;
-
-          await db.from("inventario").update({ stock: nuevoStock }).eq("id", loteRow.id);
+          await db.from("inventario").update({ stock: disp - tomar }).eq("id", loteRow.id);
           lotesDescontados.push(`${loteRow.lote || "S/L"} (${tomar})`);
         }
-
-        itemsActualizados.push({
-          ...it,
-          lotesUsados: lotesDescontados.join(", ")
-        });
+        itemsActualizados.push({ ...it, lotesUsados: lotesDescontados.join(", ") });
       }
 
-      await db.from("ventas").update({
-        estatus: "Entregado",
-        items: itemsActualizados
-      }).eq("id", v.id);
-
+      await db.from("ventas").update({ estatus: "Entregado", items: itemsActualizados }).eq("id", v.id);
       cerrarModalPedido();
       await cargarTodoDesdeSupabase();
-      alert("Pedido despachado aplicando salida PEPS (primero los lotes más próximos a vencer).");
+      mostrarAviso("Pedido despachado aplicando salida PEPS.", "exito");
     }
 
     async function cancelarPedido() {
@@ -2405,15 +2752,12 @@
     async function registrarAbonoCredito() {
       const v = historialVentas[pedidoActivoIndex];
       const monto = parseFloat(document.getElementById("modal_abono_monto").value);
-      if (!v || !v.id || isNaN(monto) || monto <= 0) {
-        alert("Ingrese un monto de abono válido.");
-        return;
-      }
+      if (!v || !v.id || isNaN(monto) || monto <= 0) { mostrarAviso("Ingrese un monto de abono válido.", "error"); return; }
       const nuevoSaldo = Math.max(0, Number(v.saldoPendiente || 0) - monto);
       await db.from("ventas").update({ saldo_pendiente: nuevoSaldo }).eq("id", v.id);
       document.getElementById("modal_abono_monto").value = "";
       await cargarTodoDesdeSupabase();
-      alert(`Abono registrado. Nuevo saldo: Q ${nuevoSaldo.toFixed(2)}`);
+      mostrarAviso(`Abono registrado. Nuevo saldo: Q ${nuevoSaldo.toFixed(2)}`, "exito");
       cerrarModalPedido();
     }
 
@@ -2422,16 +2766,14 @@
       if (!v || !v.id) return;
       await db.from("ventas").update({ saldo_pendiente: 0 }).eq("id", v.id);
       await cargarTodoDesdeSupabase();
-      alert("Crédito marcado como pagado.");
+      mostrarAviso("Crédito marcado como pagado.", "exito");
       cerrarModalPedido();
     }
 
     function notificarCreditoManual() {
       const v = historialVentas[pedidoActivoIndex];
       if (!v) return;
-      const msg = encodeURIComponent(
-        `CENTRO DISTRIBUIDORA CRUZ: Recordatorio de crédito para ${v.cliente} (Pedido ${v.numeroPedido}). Saldo pendiente: Q ${Number(v.saldoPendiente || 0).toFixed(2)}.`
-      );
+      const msg = encodeURIComponent(`CENTRO DISTRIBUIDORA CRUZ: Recordatorio de crédito para ${v.cliente} (Pedido ${v.numeroPedido}). Saldo pendiente: Q ${Number(v.saldoPendiente || 0).toFixed(2)}.`);
       const tel = (v.celular || NOTIF_CONFIG.whatsappDestino).replace(/\D/g, "");
       window.open(`https://wa.me/${tel}?text=${msg}`, "_blank");
     }
@@ -2442,15 +2784,14 @@
       if (creditosActivos.length > 0) {
         banner.style.display = "block";
         banner.innerHTML = `<b>⚠️ Créditos pendientes por cobrar:</b> ${creditosActivos.length} venta(s) a crédito con saldo activo.`;
-        if (mostrarAlerta) {
-          alert(`Hay ${creditosActivos.length} crédito(s) activo(s) con saldo pendiente.`);
-        }
+        if (mostrarAlerta) mostrarAviso(`Hay ${creditosActivos.length} crédito(s) activo(s) con saldo pendiente.`, "error");
       } else {
         banner.style.display = "none";
-        if (mostrarAlerta) alert("No hay créditos pendientes por cobrar.");
+        if (mostrarAlerta) mostrarAviso("No hay créditos pendientes por cobrar.", "exito");
       }
     }
 
+    /* GASTOS */
     function toggleCamposFlete() {
       const motivo = document.getElementById("g_motivo").value;
       document.getElementById("g_campos_flete").style.display = motivo === "Flete" ? "block" : "none";
@@ -2463,31 +2804,16 @@
       const placa = document.getElementById("g_placa").value.trim().toUpperCase();
       const tipoUnidad = document.getElementById("g_tipoUnidad").value;
 
-      if (!motivo || isNaN(monto) || monto <= 0) {
-        alert("Seleccione el motivo e ingrese un monto válido.");
-        return;
-      }
+      if (!motivo || isNaN(monto) || monto <= 0) { mostrarAviso("Seleccione el motivo e ingrese un monto válido.", "error"); return; }
 
       let { error } = await db.from("gastos").insert([{
-        motivo,
-        justificacion,
-        placa: motivo === "Flete" ? placa : null,
-        tipo_unidad: motivo === "Flete" ? tipoUnidad : null,
-        monto
+        motivo, justificacion, placa: motivo === "Flete" ? placa : null,
+        tipo_unidad: motivo === "Flete" ? tipoUnidad : null, monto
       }]);
-
       if (error && /column/i.test(error.message)) {
-        ({ error } = await db.from("gastos").insert([{
-          motivo,
-          descripcion: justificacion,
-          monto
-        }]));
+        ({ error } = await db.from("gastos").insert([{ motivo, descripcion: justificacion, monto }]));
       }
-
-      if (error) {
-        alert("Error al guardar gasto: " + error.message);
-        return;
-      }
+      if (error) { mostrarAviso("Error al guardar gasto: " + error.message, "error"); return; }
 
       document.getElementById("g_motivo").selectedIndex = 0;
       document.getElementById("g_monto").value = "";
@@ -2496,7 +2822,7 @@
       document.getElementById("g_tipoUnidad").selectedIndex = 0;
       document.getElementById("g_campos_flete").style.display = "none";
       await cargarTodoDesdeSupabase();
-      alert("Gasto guardado en Supabase.");
+      mostrarAviso("Gasto guardado en Supabase.", "exito");
     }
 
     function renderizarGastos() {
@@ -2506,42 +2832,219 @@
       historialGastos.forEach(g => {
         const m = Number(g.monto || 0);
         total += m;
-        tbody.innerHTML += `
-          <tr>
-            <td>${g.fechaHora}</td>
-            <td>${g.motivo}</td>
-            <td>${g.justificacion || "-"}</td>
-            <td>${g.placa || "-"}</td>
-            <td>${g.tipoUnidad || "-"}</td>
-            <td><b>Q ${m.toFixed(2)}</b></td>
-          </tr>
-        `;
+        tbody.innerHTML += `<tr><td>${g.fechaHora}</td><td>${g.motivo}</td><td>${g.justificacion || "-"}</td><td>${g.placa || "-"}</td><td>${g.tipoUnidad || "-"}</td><td><b>Q ${m.toFixed(2)}</b></td></tr>`;
       });
       document.getElementById("g_totalGeneral").textContent = total.toFixed(2);
     }
 
+    /* AUTOCONSUMOS */
+    function filtrarProductosAutoconsumoTipoGoogle(texto) {
+      const box = document.getElementById("ac_resultadosProductoBox");
+      const q = normalizarTexto(texto);
+      const agrupados = obtenerProductosAgrupadosPEPS();
+      const coincidencias = agrupados.filter(p =>
+        !q ||
+        normalizarTexto(p.nombre).includes(q) ||
+        normalizarTexto(p.codigo).includes(q) ||
+        normalizarTexto(p.lotePEPS).includes(q)
+      );
+
+      if (!coincidencias.length) {
+        box.innerHTML = `<div class="resultado-google-item"><span class="resultado-google-meta">Sin stock disponible para "${texto}"</span></div>`;
+        box.style.display = "block";
+        return;
+      }
+
+      box.innerHTML = coincidencias.slice(0, 10).map(p => {
+        const precioVig = obtenerPrecioVigenteProducto(p.codigo, p);
+        return `
+          <div class="resultado-google-item" onclick="elegirProductoAutoconsumo('${encodeURIComponent(p.codigo)}')">
+            <div><b>${p.nombre}</b> <span class="resultado-google-meta">(${p.codigo})</span></div>
+            <div class="resultado-google-meta">Stock: <b>${p.stockTotal}</b> · Lote PEPS: <b>${p.lotePEPS}</b> · Precio Inv: <b>Q ${Number(precioVig || 0).toFixed(2)}</b></div>
+          </div>
+        `;
+      }).join("");
+      box.style.display = "block";
+    }
+
+    function elegirProductoAutoconsumo(codigoEncoded) {
+      const codigo = normalizarCodigo(decodeURIComponent(codigoEncoded));
+      const prod = obtenerProductosAgrupadosPEPS().find(p => normalizarCodigo(p.codigo) === codigo);
+      if (!prod) return;
+
+      const precioInv = obtenerPrecioVigenteProducto(prod.codigo, prod);
+      autoconsumoSeleccionado = {
+        codigo: prod.codigo,
+        nombre: prod.nombre,
+        stockTotal: Number(prod.stockTotal || 0),
+        precio: Number(precioInv || 0)
+      };
+
+      document.getElementById("ac_buscarProductoInput").value = prod.nombre;
+      document.getElementById("ac_codigoProducto").value = prod.codigo;
+      document.getElementById("ac_stockDisponible").value = String(prod.stockTotal);
+      document.getElementById("ac_precioInventario").value = `Q ${Number(precioInv || 0).toFixed(2)}`;
+      document.getElementById("ac_resultadosProductoBox").style.display = "none";
+      actualizarTotalAutoconsumo();
+    }
+
+    function actualizarTotalAutoconsumo() {
+      const cant = parseInt(document.getElementById("ac_cantidad").value, 10) || 0;
+      const precio = autoconsumoSeleccionado ? Number(autoconsumoSeleccionado.precio || 0) : 0;
+      document.getElementById("ac_totalEstimado").value = `Q ${(cant * precio).toFixed(2)}`;
+    }
+
+    async function registrarAutoconsumo() {
+      if (guardandoAutoconsumo) return;
+      const btn = document.getElementById("btnDescargarInsumo");
+
+      const codigo = normalizarCodigo(document.getElementById("ac_codigoProducto").value);
+      const cantidad = parseInt(document.getElementById("ac_cantidad").value, 10) || 0;
+      const motivoUso = document.getElementById("ac_motivoUso").value.trim();
+
+      if (!codigo || !autoconsumoSeleccionado) {
+        mostrarAviso("Busque y seleccione un producto del inventario.", "error");
+        return;
+      }
+      if (cantidad <= 0) {
+        mostrarAviso("Ingrese una cantidad a consumir mayor a 0.", "error");
+        return;
+      }
+      if (!motivoUso) {
+        mostrarAviso("Ingrese el motivo de uso del insumo.", "error");
+        return;
+      }
+
+      const agrupados = obtenerProductosAgrupadosPEPS();
+      const prodActual = agrupados.find(p => normalizarCodigo(p.codigo) === codigo);
+      const stockDisponible = prodActual ? Number(prodActual.stockTotal || 0) : 0;
+
+      if (cantidad > stockDisponible) {
+        mostrarAviso(`Stock insuficiente para ${autoconsumoSeleccionado.nombre}. Disponible: ${stockDisponible}`, "error");
+        return;
+      }
+
+      const precioInv = obtenerPrecioVigenteProducto(codigo, prodActual);
+      const totalDescarga = cantidad * precioInv;
+
+      guardandoAutoconsumo = true;
+      if (btn) btn.disabled = true;
+
+      try {
+        let restante = cantidad;
+        const lotesProducto = ordenarLotesPEPS(
+          inventarioGlobal.filter(p => normalizarCodigo(p.codigo) === codigo && Number(p.stock || 0) > 0)
+        );
+        const lotesDescontados = [];
+
+        for (const loteRow of lotesProducto) {
+          if (restante <= 0) break;
+          const disp = Number(loteRow.stock || 0);
+          const tomar = Math.min(disp, restante);
+          restante -= tomar;
+          const { error: errInv } = await db.from("inventario").update({ stock: disp - tomar }).eq("id", loteRow.id);
+          if (errInv) {
+            mostrarAviso("Error descontando inventario: " + errInv.message, "error");
+            return;
+          }
+          lotesDescontados.push(`${loteRow.lote || "S/L"} (${tomar})`);
+        }
+
+        const { data: prodRows } = await db.from("productos").select("*").eq("codigo", codigo);
+        if (Array.isArray(prodRows) && prodRows.length > 0) {
+          const nuevoStockProd = Math.max(0, stockDisponible - cantidad);
+          for (const pr of prodRows) {
+            await db.from("productos").update({ stock: nuevoStockProd }).eq("id", pr.id);
+          }
+        }
+
+        const { error: errAuto } = await db.from("autoconsumos").insert([{
+          fecha_hora: new Date().toISOString(),
+          codigo_producto: codigo,
+          nombre_producto: prodActual.nombre,
+          lotes_usados: lotesDescontados.join(", "),
+          cantidad,
+          precio_unitario: precioInv,
+          total: totalDescarga,
+          motivo_uso: motivoUso,
+          usuario_rol: rolActual
+        }]);
+
+        if (errAuto) {
+          mostrarAviso("Error guardando autoconsumo en Supabase (verifique la tabla autoconsumos): " + errAuto.message, "error");
+          return;
+        }
+
+        autoconsumoSeleccionado = null;
+        document.getElementById("ac_buscarProductoInput").value = "";
+        document.getElementById("ac_codigoProducto").value = "";
+        document.getElementById("ac_stockDisponible").value = "0";
+        document.getElementById("ac_cantidad").value = "1";
+        document.getElementById("ac_precioInventario").value = "Q 0.00";
+        document.getElementById("ac_totalEstimado").value = "Q 0.00";
+        document.getElementById("ac_motivoUso").value = "";
+
+        await cargarTodoDesdeSupabase();
+        mostrarAviso(`Insumo descargado (${cantidad} uds) y registrado en autoconsumos.`, "exito");
+      } finally {
+        guardandoAutoconsumo = false;
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function renderizarAutoconsumos() {
+      const tbody = document.getElementById("cuerpoTablaAutoconsumos");
+      if (!tbody) return;
+      const q = normalizarTexto(document.getElementById("ac_buscarHistorialInput")?.value || "");
+      tbody.innerHTML = "";
+      let total = 0;
+
+      historialAutoconsumos.forEach(a => {
+        const textoBusqueda = normalizarTexto([a.fechaHora, a.codigo, a.nombre, a.lotesUsados, a.motivoUso].join(" "));
+        if (q && !textoBusqueda.includes(q)) return;
+
+        total += Number(a.total || 0);
+        tbody.innerHTML += `
+          <tr>
+            <td>${a.fechaHora}</td>
+            <td><b>${a.codigo}</b></td>
+            <td>${a.nombre}</td>
+            <td>${a.lotesUsados || "PEPS"}</td>
+            <td><b>${a.cantidad}</b></td>
+            <td>Q ${Number(a.precioUnitario || 0).toFixed(2)}</td>
+            <td><b>Q ${Number(a.total || 0).toFixed(2)}</b></td>
+            <td>${a.motivoUso || "-"}</td>
+          </tr>
+        `;
+      });
+
+      const totalEl = document.getElementById("ac_totalGeneral");
+      if (totalEl) totalEl.textContent = total.toFixed(2);
+    }
+
+    function exportarExcelAutoconsumos() {
+      let csv = "Fecha,Codigo,Producto,Lotes PEPS,Cantidad,Precio Inventario,Total,Motivo de Uso\n";
+      historialAutoconsumos.forEach(a => {
+        csv += `"${a.fechaHora}","${a.codigo}","${a.nombre}","${a.lotesUsados || ""}",${a.cantidad},${Number(a.precioUnitario || 0).toFixed(2)},${Number(a.total || 0).toFixed(2)},"${a.motivoUso || ""}"\n`;
+      });
+      descargarCSV(csv, "autoconsumos_distribuidora_cruz.csv");
+    }
+
+    /* CONFIGURACIÓN */
     async function restaurarContrasenasDefecto() {
       credenciales = { admin: "1234", vendedor: "123" };
       await db.from("configuracion_app").upsert([{ id: 1, pass_admin: "1234", pass_vendedor: "123" }]);
-      alert("Contraseñas restauradas a 1234 (Admin) y 123 (Vendedor).");
+      mostrarAviso("Contraseñas restauradas a 1234 (Admin) y 123 (Vendedor).", "exito");
     }
 
     function solicitarCambioContrasenasWhatsApp() {
       const nuevaAdmin = document.getElementById("cfg_passAdmin").value.trim();
       const nuevaVendedor = document.getElementById("cfg_passVendedor").value.trim();
-      if (!nuevaAdmin && !nuevaVendedor) {
-        alert("Ingrese al menos una nueva contraseña.");
-        return;
-      }
+      if (!nuevaAdmin && !nuevaVendedor) { mostrarAviso("Ingrese al menos una nueva contraseña.", "error"); return; }
       const codigo = String(Math.floor(100000 + Math.random() * 900000));
-      cambioPasswordPendiente = {
-        codigo,
-        nuevaAdmin: nuevaAdmin || credenciales.admin,
-        nuevaVendedor: nuevaVendedor || credenciales.vendedor
-      };
+      cambioPasswordPendiente = { codigo, nuevaAdmin: nuevaAdmin || credenciales.admin, nuevaVendedor: nuevaVendedor || credenciales.vendedor };
       localStorage.setItem("cambioPasswordPendiente", JSON.stringify(cambioPasswordPendiente));
       actualizarPanelCambioPasswordPendiente();
-
       const msg = encodeURIComponent(`Código de confirmación CENTRO DISTRIBUIDORA CRUZ: ${codigo}`);
       window.open(`https://wa.me/${NOTIF_CONFIG.whatsappDestino}?text=${msg}`, "_blank");
     }
@@ -2559,22 +3062,11 @@
 
     async function confirmarCambioContrasenaManual() {
       const ingresado = document.getElementById("cfg_codigoConfirmacion").value.trim();
-      if (!cambioPasswordPendiente || ingresado !== cambioPasswordPendiente.codigo) {
-        alert("Código incorrecto.");
-        return;
-      }
-
+      if (!cambioPasswordPendiente || ingresado !== cambioPasswordPendiente.codigo) { mostrarAviso("Código incorrecto.", "error"); return; }
       const { error } = await db.from("configuracion_app").upsert([{
-        id: 1,
-        pass_admin: cambioPasswordPendiente.nuevaAdmin,
-        pass_vendedor: cambioPasswordPendiente.nuevaVendedor
+        id: 1, pass_admin: cambioPasswordPendiente.nuevaAdmin, pass_vendedor: cambioPasswordPendiente.nuevaVendedor
       }]);
-
-      if (error) {
-        alert("Error al actualizar claves en Supabase: " + error.message);
-        return;
-      }
-
+      if (error) { mostrarAviso("Error al actualizar claves: " + error.message, "error"); return; }
       credenciales.admin = cambioPasswordPendiente.nuevaAdmin;
       credenciales.vendedor = cambioPasswordPendiente.nuevaVendedor;
       cambioPasswordPendiente = null;
@@ -2583,7 +3075,7 @@
       document.getElementById("cfg_passVendedor").value = "";
       document.getElementById("cfg_codigoConfirmacion").value = "";
       actualizarPanelCambioPasswordPendiente();
-      alert("Contraseñas actualizadas. Se cerrará la sesión por seguridad.");
+      mostrarAviso("Contraseñas actualizadas. Se cerrará la sesión por seguridad.", "exito");
       cerrarSesion();
     }
 
