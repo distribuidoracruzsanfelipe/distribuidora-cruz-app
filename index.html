@@ -332,7 +332,7 @@
         </div>
         <div class="dash-controls">
           <input type="month" id="dash_mes" onchange="renderizarDashboard()">
-          <input type="number" id="dash_meta_diaria" placeholder="Meta diaria Q" step="50" min="0" oninput="renderizarDashboard()">
+          <input type="number" id="dash_meta_diaria" placeholder="Meta diaria Q" value="5000" step="50" min="0" oninput="renderizarDashboard()">
           <label style="display:flex; align-items:center; gap:6px; margin:0; color:#cbd5e1; font-size:0.82em; cursor:pointer;">
             <input type="checkbox" id="dash_restar_gastos" style="width:auto;" onchange="renderizarDashboard()"> Restar gastos y autoconsumos
           </label>
@@ -524,7 +524,7 @@
       </div>
 
       <div style="margin-top:14px; padding:12px; background:#f8fafc; border:1px dashed #94a3b8; border-radius:6px;">
-        <label>📷 Foto de Factura de Compra (Evidencia contra bodega — opcional)</label>
+        <label>📷 Foto de Factura de Compra (Evidencia contra bodega — obligatoria)</label>
         <input type="file" id="c_fotoFactura" accept="image/*" capture="environment" onchange="previsualizarFotoCompra(this)">
         <div id="c_fotoPreviewBox" class="foto-preview-box">
           <img id="c_fotoPreviewImg" src="" alt="Vista previa factura">
@@ -574,7 +574,7 @@
   <div id="modulo-inventario" class="section-module solo-admin">
     <div class="header-title">
       <h2>🗃️ Control de Inventario por Lotes (Orden PEPS)</h2>
-      <button type="button" class="btn btn-orange" onclick="verificarVencimientosPEPS(true, true)">📧 Enviar Alerta Vencimientos ≤ 45 Días</button>
+      <button type="button" class="btn btn-orange" onclick="verificarVencimientosPEPS(true, false)">🔔 Mostrar Alerta Vencimientos ≤ 45 Días</button>
     </div>
     <div class="card">
       <div class="table-container">
@@ -621,7 +621,7 @@
     <div class="card">
       <h3>Agregar Nuevo Proveedor</h3>
       <div class="grid-4">
-        <div><label>Código Proveedor</label><input type="text" id="pr_codigo"></div>
+        <div><label>Código Proveedor</label><input type="text" id="pr_codigo" readonly></div>
         <div><label>Nombre Proveedor / Empresa</label><input type="text" id="pr_nombre"></div>
         <div><label>Teléfono Contacto</label><input type="text" id="pr_telefono"></div>
         <div><label>Dirección / Ubicación</label><input type="text" id="pr_direccion"></div>
@@ -643,7 +643,7 @@
     <div class="card">
       <h3>Agregar Nuevo Cliente</h3>
       <div class="grid-4">
-        <div><label>Código Cliente</label><input type="text" id="cl_codigo"></div>
+        <div><label>Código Cliente</label><input type="text" id="cl_codigo" readonly></div>
         <div><label>Nombre Comercial / Nombre</label><input type="text" id="cl_nombre"></div>
         <div><label>Nombre Propietario</label><input type="text" id="cl_propietario"></div>
         <div><label>No. Celular</label><input type="text" id="cl_celular"></div>
@@ -892,6 +892,20 @@
     function buscarProductoPorCodigo(cod) { return obtenerMaestroProductos().find(p => normalizarCodigo(p.codigo) === normalizarCodigo(cod)) || null; }
     function buscarProductoPorNombre(nom) { return obtenerMaestroProductos().find(p => normalizarTexto(p.nombre) === normalizarTexto(nom)) || null; }
 
+    function obtenerSiguienteCodigoPrefijo(lista, prefijo, ancho = 4, reservados = []) {
+      let max = 0;
+      const regex = new RegExp(`^${prefijo}0*(\\d+)$`, "i");
+      const fuentes = [
+        ...(lista || []).map(x => x.codigo || x["código"] || ""),
+        ...(reservados || [])
+      ];
+      fuentes.forEach(cod => {
+        const m = normalizarCodigo(cod).match(regex);
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return prefijo + String(max + 1).padStart(ancho, "0");
+    }
+
     function obtenerSiguienteCodigoProducto(reservados = []) {
       let max = 0;
       [...catalogoProductos.map(p => p.codigo), ...inventarioGlobal.map(p => p.codigo), ...reservados].forEach(c => {
@@ -908,6 +922,18 @@
       const ex = inpNom?.value.trim() ? buscarProductoPorNombre(inpNom.value.trim()) : null;
       if (ex) { inpCod.value = ex.codigo; inpCod.disabled = true; }
       else { inpCod.value = obtenerSiguienteCodigoProducto(); inpCod.disabled = false; }
+    }
+
+    function actualizarCodigoAutomaticoCliente() {
+      const inp = document.getElementById("cl_codigo");
+      if (!inp) return;
+      inp.value = obtenerSiguienteCodigoPrefijo(clientesGlobal, "CL", 4);
+    }
+
+    function actualizarCodigoAutomaticoProveedor() {
+      const inp = document.getElementById("pr_codigo");
+      if (!inp) return;
+      inp.value = obtenerSiguienteCodigoPrefijo(proveedoresGlobal, "PR", 4);
     }
 
     function sincronizarCodigoConDescripcion(nombreVal, idInputCodigo) {
@@ -1011,6 +1037,8 @@
 
     function refrescarSelectsYTablas() {
       actualizarCodigoAutomaticoProducto();
+      actualizarCodigoAutomaticoCliente();
+      actualizarCodigoAutomaticoProveedor();
       poblarClientesSelect();
       poblarProveedoresSelect();
       renderizarInventario();
@@ -1030,6 +1058,8 @@
     window.addEventListener("DOMContentLoaded", async () => {
       const mesInput = document.getElementById("dash_mes");
       if (mesInput && !mesInput.value) mesInput.value = claveDiaLocal(new Date().toISOString()).slice(0, 7);
+      actualizarCodigoAutomaticoCliente();
+      actualizarCodigoAutomaticoProveedor();
       await cargarTodoDesdeSupabase();
       suscribirTiempoReal();
       if (!document.getElementById("cuerpoTablaVentas").children.length) agregarFilaVenta();
@@ -1065,7 +1095,7 @@
       document.getElementById("pantalla-menu-principal").style.display = "block";
       aplicarPermisosRol();
       verificarAlertasCreditosAutomaticas(false);
-      verificarVencimientosPEPS(false, rolActual === "ADMIN");
+      verificarVencimientosPEPS(false, false);
     }
 
     function aplicarPermisosRol() {
@@ -1092,6 +1122,9 @@
       document.getElementById(id).classList.add("active");
       if (id === "modulo-dashboard") renderizarDashboard();
       if (id === "modulo-producto") actualizarCodigoAutomaticoProducto();
+      if (id === "modulo-cliente") actualizarCodigoAutomaticoCliente();
+      if (id === "modulo-proveedor") actualizarCodigoAutomaticoProveedor();
+      if (id === "modulo-compras" && !document.getElementById("cuerpoTablaCompras").children.length) agregarFilaCompra();
     }
 
     function volverAlMenuPrincipal() {
@@ -1112,7 +1145,13 @@
       const diasEnMes = new Date(anio, mes, 0).getDate();
       const hoyClave = claveDiaLocal(new Date().toISOString());
       const restarGastos = !!document.getElementById("dash_restar_gastos")?.checked;
-      const metaDiaria = parseFloat(document.getElementById("dash_meta_diaria")?.value) || 0;
+      const metaInput = document.getElementById("dash_meta_diaria");
+      if (metaInput && metaInput.value === "") metaInput.value = "5000";
+      const metaDiaria = parseFloat(metaInput?.value) || 5000;
+      const metasDiarias = Array.from({ length: diasEnMes }, (_, i) => {
+        const diaSemana = new Date(anio, mes - 1, i + 1).getDay();
+        return diaSemana === 0 ? 0 : metaDiaria;
+      });
 
       const ventasMes = historialVentas.filter(v => {
         if (v.estatus === "Cancelado") return false;
@@ -1176,8 +1215,12 @@
       document.getElementById("kpi_fotos_compras").textContent = `${comprasConFoto} / ${historialCompras.length}`;
       document.getElementById("kpi_gastos_auto_sub").textContent = `Gastos+Auto: Q ${(gastosMes + autoMes).toFixed(2)}`;
 
-      const labels = Array.from({ length: diasEnMes }, (_, i) => String(i + 1).padStart(2, "0"));
-      dibujarGraficoDashboard("ventas", labels, ventasDiarias, metaDiaria, "#facc15", "Ventas Diarias (Q)");
+      const labels = Array.from({ length: diasEnMes }, (_, i) => {
+        const d = i + 1;
+        const esDomingo = new Date(anio, mes - 1, d).getDay() === 0;
+        return `${String(d).padStart(2, "0")}${esDomingo ? " (Dom)" : ""}`;
+      });
+      dibujarGraficoDashboard("ventas", labels, ventasDiarias, metasDiarias, "#facc15", "Ventas Diarias (Q)");
       dibujarGraficoDashboard("ganancia", labels, gananciaDiarias, 0, "#34d399", "Ganancia Neta Diaria (Q)");
 
       const stockMap = new Map();
@@ -1214,7 +1257,17 @@
         label, data: datos, borderColor: color, backgroundColor: tipo === "ventas" ? "rgba(250,204,21,0.18)" : "rgba(52,211,153,0.18)",
         fill: true, tension: 0.35, pointRadius: 3, pointBackgroundColor: color
       }];
-      if (meta > 0) datasets.push({ label: "Meta Diaria", data: labels.map(() => meta), borderColor: "#2dd4bf", borderDash: [6, 6], pointRadius: 0, fill: false });
+      const serieMeta = Array.isArray(meta) ? meta : labels.map(() => meta);
+      if (serieMeta.some(v => Number(v) > 0)) {
+        datasets.push({
+          label: "Meta Diaria (Lun–Sáb Q5,000)",
+          data: serieMeta,
+          borderColor: "#2dd4bf",
+          borderDash: [6, 6],
+          pointRadius: 2,
+          fill: false
+        });
+      }
 
       const inst = new Chart(ctx, {
         type: "line",
@@ -1286,11 +1339,22 @@
 
     async function verificarVencimientosPEPS(forzar, auto) {
       const banner = document.getElementById("alerta-vencimientos-banner");
-      const proximos = ordenarLotesPEPS(inventarioGlobal).filter(p => Number(p.stock || 0) > 0 && calcularDiasParaVencer(p.vencimiento) !== null && calcularDiasParaVencer(p.vencimiento) <= 45);
-      if (!proximos.length) { if (banner) banner.style.display = "none"; if (forzar) mostrarAviso("Sin lotes por vencer ≤ 45 días.", "exito"); return; }
+      const proximos = ordenarLotesPEPS(inventarioGlobal).filter(
+        p => Number(p.stock || 0) > 0 && calcularDiasParaVencer(p.vencimiento) !== null && calcularDiasParaVencer(p.vencimiento) <= 45
+      );
+
+      if (!proximos.length) {
+        if (banner) banner.style.display = "none";
+        if (forzar) mostrarAviso("Sin lotes por vencer ≤ 45 días.", "exito");
+        return;
+      }
+
       const detalle = proximos.map(p => `• ${p.nombre} (${p.codigo}) | Lote ${p.lote || "-"} | Vence ${p.vencimiento} | Stock ${p.stock}`).join("\n");
-      if (banner) { banner.style.display = "block"; banner.innerHTML = `<b>🚨 Alerta PEPS (≤ 45 días):</b><div style="white-space:pre-line; font-size:0.86em; margin-top:6px;">${detalle}</div>`; }
-      if (forzar || auto) window.open(`mailto:${encodeURIComponent(NOTIF_CONFIG.correoDestino)}?subject=${encodeURIComponent("ALERTA PEPS - CENTRO DISTRIBUIDORA CRUZ")}&body=${encodeURIComponent(detalle)}`, "_blank");
+      if (banner) {
+        banner.style.display = "block";
+        banner.innerHTML = `<b>🚨 Alerta PEPS (≤ 45 días):</b><div style="white-space:pre-line; font-size:0.86em; margin-top:6px;">${detalle}</div>`;
+      }
+      if (forzar) mostrarAviso(`Alerta PEPS visible en pantalla (${proximos.length} lote(s) ≤ 45 días).`, "exito");
     }
 
     /* PROVEEDORES Y CLIENTES */
@@ -1304,10 +1368,14 @@
       if (!nombre) { mostrarAviso("Ingrese el nombre.", "error"); return; }
       guardandoProveedor = true;
       try {
-        await db.from("proveedores").insert([{ "código": document.getElementById("pr_codigo").value.trim() || null, nombre, telefono: document.getElementById("pr_telefono").value.trim(), "dirección": document.getElementById("pr_direccion").value.trim() }]);
-        ["pr_codigo", "pr_nombre", "pr_telefono", "pr_direccion"].forEach(id => document.getElementById(id).value = "");
+        let codigo = normalizarCodigo(document.getElementById("pr_codigo").value);
+        const existentes = new Set(proveedoresGlobal.map(p => normalizarCodigo(p.codigo)));
+        if (!codigo || existentes.has(codigo)) codigo = obtenerSiguienteCodigoPrefijo(proveedoresGlobal, "PR", 4);
+        await db.from("proveedores").insert([{ "código": codigo, nombre, telefono: document.getElementById("pr_telefono").value.trim(), "dirección": document.getElementById("pr_direccion").value.trim() }]);
+        ["pr_nombre", "pr_telefono", "pr_direccion"].forEach(id => document.getElementById(id).value = "");
         await cargarTodoDesdeSupabase();
-        mostrarAviso("Proveedor registrado.", "exito");
+        actualizarCodigoAutomaticoProveedor();
+        mostrarAviso(`Proveedor registrado (${codigo}).`, "exito");
       } finally { guardandoProveedor = false; }
     }
     function renderizarProveedores() {
@@ -1346,10 +1414,14 @@
       if (!nombre) { mostrarAviso("Ingrese el nombre del cliente.", "error"); return; }
       guardandoCliente = true;
       try {
-        await db.from("clientes").insert([{ "código": document.getElementById("cl_codigo").value.trim() || null, nombre, propietario: document.getElementById("cl_propietario").value.trim(), celular: document.getElementById("cl_celular").value.trim(), "dirección": document.getElementById("cl_direccion").value.trim() }]);
-        ["cl_codigo", "cl_nombre", "cl_propietario", "cl_celular", "cl_direccion"].forEach(id => document.getElementById(id).value = "");
+        let codigo = normalizarCodigo(document.getElementById("cl_codigo").value);
+        const existentes = new Set(clientesGlobal.map(c => normalizarCodigo(c.codigo)));
+        if (!codigo || existentes.has(codigo)) codigo = obtenerSiguienteCodigoPrefijo(clientesGlobal, "CL", 4);
+        await db.from("clientes").insert([{ "código": codigo, nombre, propietario: document.getElementById("cl_propietario").value.trim(), celular: document.getElementById("cl_celular").value.trim(), "dirección": document.getElementById("cl_direccion").value.trim() }]);
+        ["cl_nombre", "cl_propietario", "cl_celular", "cl_direccion"].forEach(id => document.getElementById(id).value = "");
         await cargarTodoDesdeSupabase();
-        mostrarAviso("Cliente registrado.", "exito");
+        actualizarCodigoAutomaticoCliente();
+        mostrarAviso(`Cliente registrado (${codigo}).`, "exito");
       } finally { guardandoCliente = false; }
     }
     function renderizarClientes() {
@@ -1410,7 +1482,7 @@
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td><div class="buscador-google-wrap"><input type="text" class="buscador-google-input c_desc" placeholder="Buscar o escribir producto..." oninput="filtrarProductosCompraTipoGoogle(this)" onfocus="filtrarProductosCompraTipoGoogle(this)" autocomplete="off"><div class="resultados-google-box c_prodResultados"></div></div></td>
-        <td><input type="text" class="c_cod" value="${cod}"></td>
+        <td><input type="text" class="c_cod" value="${cod}" disabled readonly></td>
         <td><input type="text" class="c_lote" value="L01"></td>
         <td><input type="date" class="c_venc" value="2026-12-31"></td>
         <td><input type="number" class="c_cant" value="1" min="1" oninput="calcularTotalesCompra()"></td>
@@ -1424,16 +1496,29 @@
     }
     function filtrarProductosCompraTipoGoogle(input) {
       const tr = input.closest("tr"), box = tr.querySelector(".c_prodResultados"), q = normalizarTexto(input.value);
+      const inpCod = tr.querySelector(".c_cod");
+      inpCod.disabled = true;
+      inpCod.readOnly = true;
       const ex = buscarProductoPorNombre(input.value);
-      if (ex) { tr.querySelector(".c_cod").value = ex.codigo; tr.querySelector(".c_cod").disabled = true; }
-      else tr.querySelector(".c_cod").disabled = false;
+      if (ex) {
+        inpCod.value = ex.codigo;
+      } else {
+        const reservados = Array.from(document.querySelectorAll(".c_cod"))
+          .filter(el => el !== inpCod)
+          .map(el => normalizarCodigo(el.value));
+        const actual = normalizarCodigo(inpCod.value);
+        const yaExisteEnCatalogo = !!(buscarProductoPorCodigo(actual) || reservados.includes(actual));
+        if (!actual || yaExisteEnCatalogo) {
+          inpCod.value = obtenerSiguienteCodigoProducto(reservados);
+        }
+      }
       const list = obtenerMaestroProductos().filter(p => !q || normalizarTexto(p.nombre).includes(q) || normalizarTexto(p.codigo).includes(q));
       box.innerHTML = list.slice(0, 8).map(p => `<div class="resultado-google-item" onclick="elegirProductoCompra(this,'${encodeURIComponent(p.codigo)}')"><b>${p.nombre}</b> <span class="resultado-google-meta">(${p.codigo})</span></div>`).join("");
       box.style.display = list.length ? "block" : "none";
     }
     function elegirProductoCompra(el, codEnc) {
       const tr = el.closest("tr"), p = buscarProductoPorCodigo(decodeURIComponent(codEnc));
-      if (p) { tr.querySelector(".c_desc").value = p.nombre; tr.querySelector(".c_cod").value = p.codigo; tr.querySelector(".c_cod").disabled = true; if (p.precio > 0) tr.querySelector(".c_precio").value = Number(p.precio).toFixed(2); }
+      if (p) { const inpCod = tr.querySelector(".c_cod"); tr.querySelector(".c_desc").value = p.nombre; inpCod.value = p.codigo; inpCod.disabled = true; inpCod.readOnly = true; if (p.precio > 0) tr.querySelector(".c_precio").value = Number(p.precio).toFixed(2); }
       tr.querySelector(".c_prodResultados").style.display = "none";
     }
     function calcularTotalesCompra() {
@@ -1459,21 +1544,46 @@
       const tipoPago = document.getElementById("c_tipoPago").value;
       const diasCredito = parseInt(document.getElementById("c_diasCredito").value, 10) || 0;
       const noTransferencia = document.getElementById("c_noTransferencia").value.trim();
+      const fotoInput = document.getElementById("c_fotoFactura");
+      const fotoArchivo = fotoInput?.files?.[0];
       if (!proveedor || !factura) { mostrarAviso("Seleccione proveedor y No. de Factura.", "error"); return; }
+      if (!fotoArchivo) { mostrarAviso("Debe adjuntar la foto de la factura para registrar la compra.", "error"); return; }
 
       const items = [];
+      const codigosEnCompra = new Set();
       for (const tr of document.querySelectorAll("#cuerpoTablaCompras tr")) {
         const nombre = tr.querySelector(".c_desc").value.trim();
-        const codigo = normalizarCodigo(tr.querySelector(".c_cod").value);
+        const inpCod = tr.querySelector(".c_cod");
+        const prodExistentePorNombre = nombre ? buscarProductoPorNombre(nombre) : null;
+        let codigo = prodExistentePorNombre ? prodExistentePorNombre.codigo : normalizarCodigo(inpCod.value);
         const lote = tr.querySelector(".c_lote").value.trim() || "L01";
         const vencimiento = tr.querySelector(".c_venc").value || "2026-12-31";
         const cantidad = parseInt(tr.querySelector(".c_cant").value, 10) || 0;
         const costo = parseFloat(tr.querySelector(".c_costo").value) || 0;
         const precio = parseFloat(tr.querySelector(".c_precio").value);
-        if (!nombre && !codigo) continue;
+        if (!nombre) continue;
+        if (!prodExistentePorNombre) {
+          const reservados = [...codigosEnCompra];
+          if (!codigo || buscarProductoPorCodigo(codigo) || reservados.includes(codigo)) {
+            codigo = obtenerSiguienteCodigoProducto(reservados);
+          }
+          if (buscarProductoPorCodigo(codigo)) {
+            mostrarAviso(`El código ${codigo} ya existe. No se puede guardar "${nombre}" como producto nuevo con un código duplicado.`, "error");
+            return;
+          }
+          inpCod.value = codigo;
+        } else {
+          codigo = prodExistentePorNombre.codigo;
+          inpCod.value = codigo;
+        }
+        if (codigosEnCompra.has(codigo) && !prodExistentePorNombre) {
+          mostrarAviso(`El código ${codigo} está duplicado en esta compra.`, "error");
+          return;
+        }
         if (!nombre || !codigo || cantidad <= 0 || isNaN(precio) || precio <= 0 || precio <= costo) {
           mostrarAviso(`Revise datos y precio de venta (> costo) en "${nombre || codigo}".`, "error"); return;
         }
+        codigosEnCompra.add(codigo);
         items.push({ codigo, nombre, lote, vencimiento, cantidad, costo, precio, subtotal: cantidad * costo });
       }
       if (!items.length) { mostrarAviso("Agregue al menos un producto.", "error"); return; }
