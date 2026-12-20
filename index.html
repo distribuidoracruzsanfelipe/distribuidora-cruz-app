@@ -81,6 +81,7 @@
     .resultado-google-meta { font-size: 0.78em; color: #64748b; }
 
     .table-container { margin-top: 15px; overflow-x: auto; }
+    .dash-scroll-box { max-height: 300px; overflow-y: auto; margin-top: 6px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
     th, td { border: 1px solid #e0e0e0; padding: 10px; text-align: left; font-size: 0.9em; }
     th { background-color: #f1f1f1; }
@@ -127,7 +128,7 @@
     .dash-panel { background: #10243e; border: 1px solid #254673; border-radius: 10px; padding: 16px; }
     .dash-panel h3 { margin: 0 0 10px; font-size: 1em; color: #f8fafc; }
     .dash-panel table { background: #0b192c; color: #e2e8f0; margin-bottom: 0; }
-    .dash-panel th { background: #173257; color: #bfdbfe; border-color: #254673; }
+    .dash-panel th { background: #173257; color: #bfdbfe; border-color: #254673; position: sticky; top: 0; z-index: 2; }
     .dash-panel td { border-color: #1e3a5f; }
 
     #toast-aviso-movil {
@@ -217,9 +218,7 @@
       </div>
       <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; gap: 10px; flex-wrap: wrap;">
         <button type="button" class="btn btn-red" onclick="cerrarModalPedido()">Cerrar Ventana</button>
-        <div id="modal-botones-accion" style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-blue" onclick="facturarPedidoActual()">🧾 Facturar Pedido</button>
-        </div>
+        <div id="modal-botones-accion" style="display: flex; gap: 10px; flex-wrap: wrap;"></div>
       </div>
     </div>
   </div>
@@ -377,7 +376,7 @@
       <div class="dash-grid">
         <div class="dash-panel">
           <h3>🔥 Productos Más Vendidos (Prioridad Recompra)</h3>
-          <div class="table-container" style="margin-top:6px;">
+          <div class="table-container dash-scroll-box">
             <table>
               <thead>
                 <tr><th>Producto</th><th>Uds</th><th>Venta</th><th>Ganancia Est.</th><th>Stock</th></tr>
@@ -388,7 +387,7 @@
         </div>
         <div class="dash-panel">
           <h3>❄️ Productos Menos Vendidos / Baja Rotación</h3>
-          <div class="table-container" style="margin-top:6px;">
+          <div class="table-container dash-scroll-box">
             <table>
               <thead>
                 <tr><th>Producto</th><th>Uds</th><th>Venta</th><th>Stock</th><th>Sugerencia</th></tr>
@@ -717,7 +716,7 @@
       <div class="grid-4">
         <div class="buscador-google-wrap" style="grid-column: span 2;">
           <label>🔍 Buscar Producto en Inventario</label>
-          <input type="text" id="ac_buscarProductoInput" class="buscador-google-input" oninput="filtrarProductosAutoconsumoTipoGoogle(this.value)" onfocus="filtrarProductosAutoconsumoTipoGoogle(this.value)" autocomplete="off">
+          <input type="text" id="ac_buscarProductoInput" class="buscador-google-input" placeholder="Escribe nombre o código..." oninput="filtrarProductosAutoconsumoTipoGoogle(this.value)" onfocus="filtrarProductosAutoconsumoTipoGoogle(this.value)" autocomplete="off">
           <div id="ac_resultadosProductoBox" class="resultados-google-box"></div>
         </div>
         <div><label>Código Producto</label><input type="text" id="ac_codigoProducto" readonly></div>
@@ -812,6 +811,14 @@
     function normalizarTexto(v) { return String(v || "").trim().toLowerCase().replace(/\s+/g, " "); }
     function normalizarCodigo(v) { return String(v || "").trim().toUpperCase(); }
     function textoItemsBusqueda(items) { return Array.isArray(items) ? items.map(it => `${it.codigo || ""} ${it.nombre || ""} ${it.lote || ""}`).join(" ") : ""; }
+
+    function normalizarEstatusPedido(est) {
+      const t = normalizarTexto(est);
+      if (t === "cancelado") return "Cancelado";
+      if (t === "facturado") return "Facturado";
+      if (t === "entregado" || t === "despachado") return "Entregado";
+      return "Solicitado";
+    }
 
     function parseFechaISO(valorFecha) {
       if (!valorFecha) return null;
@@ -981,7 +988,7 @@
           diasCredito: v.dias_credito ?? 0,
           saldoPendiente: Number(v.saldo_pendiente ?? 0),
           total: Number(v.total || 0),
-          estatus: v.estatus || "Solicitado",
+          estatus: normalizarEstatusPedido(v.estatus || "Solicitado"),
           items: Array.isArray(v.items) ? v.items : []
         }));
 
@@ -1226,21 +1233,26 @@
       const stockMap = new Map();
       obtenerProductosAgrupadosPEPS().forEach(p => stockMap.set(normalizarCodigo(p.codigo), p.stockTotal));
 
-      const listaProd = Array.from(statsProd.values()).sort((a, b) => b.uds - a.uds);
-      const top5 = listaProd.slice(0, 6);
-      const bottom5 = [...obtenerMaestroProductos()].map(m => {
+      const LIMITE_CODIGOS_DASH = 15;
+      const maestro = obtenerMaestroProductos();
+      const listaTop = maestro.map(m => {
         const st = statsProd.get(m.codigo) || { codigo: m.codigo, nombre: m.nombre, uds: 0, venta: 0, costo: 0 };
         return { ...st, stock: stockMap.get(m.codigo) || 0 };
-      }).sort((a, b) => a.uds - b.uds || b.stock - a.stock).slice(0, 6);
+      }).sort((a, b) => b.uds - a.uds || b.venta - a.venta).slice(0, LIMITE_CODIGOS_DASH);
 
-      document.getElementById("dash_top_productos").innerHTML = top5.length
-        ? top5.map(p => `<tr><td><b>${p.nombre}</b></td><td>${p.uds}</td><td>Q ${p.venta.toFixed(2)}</td><td style="color:#34d399;">Q ${(p.venta - p.costo).toFixed(2)}</td><td>${stockMap.get(p.codigo) || 0}</td></tr>`).join("")
+      const listaBottom = maestro.map(m => {
+        const st = statsProd.get(m.codigo) || { codigo: m.codigo, nombre: m.nombre, uds: 0, venta: 0, costo: 0 };
+        return { ...st, stock: stockMap.get(m.codigo) || 0 };
+      }).sort((a, b) => a.uds - b.uds || b.stock - a.stock).slice(0, LIMITE_CODIGOS_DASH);
+
+      document.getElementById("dash_top_productos").innerHTML = listaTop.length
+        ? listaTop.map(p => `<tr><td><span style="color:#93c5fd; font-size:0.8em;">${p.codigo}</span> · <b>${p.nombre}</b></td><td>${p.uds}</td><td>Q ${p.venta.toFixed(2)}</td><td style="color:#34d399;">Q ${(p.venta - p.costo).toFixed(2)}</td><td>${p.stock}</td></tr>`).join("")
         : `<tr><td colspan="5">Sin ventas en el mes.</td></tr>`;
 
-      document.getElementById("dash_bottom_productos").innerHTML = bottom5.length
-        ? bottom5.map(p => {
+      document.getElementById("dash_bottom_productos").innerHTML = listaBottom.length
+        ? listaBottom.map(p => {
             const sug = p.stock > 15 && p.uds === 0 ? "No recomprar" : p.uds <= 2 ? "Revisar pedido" : "Mantener";
-            return `<tr><td><b>${p.nombre}</b></td><td>${p.uds}</td><td>Q ${p.venta.toFixed(2)}</td><td>${p.stock}</td><td><span class="badge badge-bodega">${sug}</span></td></tr>`;
+            return `<tr><td><span style="color:#93c5fd; font-size:0.8em;">${p.codigo}</span> · <b>${p.nombre}</b></td><td>${p.uds}</td><td>Q ${p.venta.toFixed(2)}</td><td>${p.stock}</td><td><span class="badge badge-bodega">${sug}</span></td></tr>`;
           }).join("")
         : `<tr><td colspan="5">Sin datos.</td></tr>`;
     }
@@ -1312,6 +1324,9 @@
       if (error) { mostrarAviso("Error: " + error.message, "error"); return; }
       if (stock > 0) await db.from("inventario").insert([{ codigo, nombre, lote, vencimiento, precio, stock }]);
       document.getElementById("p_nombre").value = "";
+      document.getElementById("p_lote").value = "L01";
+      document.getElementById("p_stock").value = "20";
+      document.getElementById("p_precio").value = "5.00";
       await cargarTodoDesdeSupabase();
       mostrarAviso(`Producto ${nombre} (${codigo}) guardado.`, "exito");
     }
@@ -1407,6 +1422,18 @@
       document.getElementById("v_celularCliente").value = cl?.celular || "";
       document.getElementById("v_direccionCliente").value = cl?.direccion || "";
       if (cl) document.getElementById("v_buscarClienteInput").value = cl.nombre;
+    }
+    function limpiarFormularioVenta() {
+      document.getElementById("v_buscarClienteInput").value = "";
+      document.getElementById("v_clienteSelect").value = "";
+      document.getElementById("v_codigoCliente").value = "";
+      document.getElementById("v_celularCliente").value = "";
+      document.getElementById("v_direccionCliente").value = "";
+      document.getElementById("v_tipoPago").value = "Efectivo / Contado";
+      document.getElementById("v_diasCredito").value = "15";
+      cambiarOpcionPagoVenta();
+      document.getElementById("cuerpoTablaVentas").innerHTML = "";
+      agregarFilaVenta();
     }
     async function guardarCliente() {
       if (guardandoCliente) return;
@@ -1581,7 +1608,7 @@
           return;
         }
         if (!nombre || !codigo || cantidad <= 0 || isNaN(precio) || precio <= 0 || precio <= costo) {
-          mostrarAviso(`Revise datos y precio de venta (> costo) en "${nombre || codigo}".`, "error"); return;
+          mostrarAviso(`No se permite ingresar el mismo precio venta que costo unitario de "${nombre || codigo}".`, "error"); return;
         }
         codigosEnCompra.add(codigo);
         items.push({ codigo, nombre, lote, vencimiento, cantidad, costo, precio, subtotal: cantidad * costo });
@@ -1625,8 +1652,12 @@
           else await db.from("productos").insert([{ codigo: it.codigo, nombre: it.nombre, lote: it.lote, vencimiento: it.vencimiento, costo: it.costo, precio: it.precio, stock: it.cantidad }]);
         }
 
+        document.getElementById("c_proveedorSelect").value = "";
         document.getElementById("c_factura").value = "";
+        document.getElementById("c_tipoPago").value = "Efectivo / Contado";
+        document.getElementById("c_diasCredito").value = "15";
         document.getElementById("c_noTransferencia").value = "";
+        cambiarOpcionPagoCompra();
         limpiarFotoCompra();
         document.getElementById("cuerpoTablaCompras").innerHTML = "";
         await cargarTodoDesdeSupabase();
@@ -1737,22 +1768,30 @@
       }]).select().single();
       if (error) { mostrarAviso("Error: " + error.message, "error"); return; }
       if (ins?.id) await db.from("detalle_ventas").insert(items.map(it => ({ venta_id: ins.id, numero_pedido: numeroPedido, codigo_producto: it.codigo, nombre_producto: it.nombre, cantidad: it.cantidad, precio_unitario: it.precio, subtotal: it.subtotal })));
-      document.getElementById("cuerpoTablaVentas").innerHTML = ""; agregarFilaVenta();
+      limpiarFormularioVenta();
       await cargarTodoDesdeSupabase();
       mostrarAviso(`Pedido ${numeroPedido} enviado a bodega.`, "exito");
+    }
+    function badgeEstatusPedido(est) {
+      const e = normalizarEstatusPedido(est);
+      if (e === "Cancelado") return `<span class="badge badge-cancelado">Cancelado</span>`;
+      if (e === "Facturado") return `<span class="badge badge-completado">Facturado</span>`;
+      if (e === "Entregado") return `<span class="badge badge-entregado">Entregado</span>`;
+      return `<span class="badge badge-solicitado">Solicitado</span>`;
     }
     function renderizarHistorialVentas() {
       const q = normalizarTexto(document.getElementById("v_buscarHistorialInput")?.value || "");
       document.getElementById("cuerpoHistorialVentas").innerHTML = historialVentas.map((v, i) => {
         const pago = v.tipoPago === "Crédito" ? `Crédito (${v.diasCredito}d) - Saldo: Q ${v.saldoPendiente.toFixed(2)}` : v.tipoPago;
         if (q && !normalizarTexto([v.numeroPedido, v.fechaHora, v.cliente, pago, v.estatus, textoItemsBusqueda(v.items)].join(" ")).includes(q)) return "";
-        return `<tr><td><a href="javascript:void(0)" onclick="abrirModalPedido(${i})" style="font-weight:bold; color:#0275d8;">${v.numeroPedido}</a></td><td>${v.fechaHora}</td><td>${v.cliente}</td><td>${pago}</td><td><b>Q ${v.total.toFixed(2)}</b></td><td><span class="badge badge-solicitado">${v.estatus}</span></td></tr>`;
+        return `<tr><td><a href="javascript:void(0)" onclick="abrirModalPedido(${i})" style="font-weight:bold; color:#0275d8;">${v.numeroPedido}</a></td><td>${v.fechaHora}</td><td>${v.cliente}</td><td>${pago}</td><td><b>Q ${v.total.toFixed(2)}</b></td><td>${badgeEstatusPedido(v.estatus)}</td></tr>`;
       }).join("");
     }
     function abrirModalPedido(idx) {
       pedidoActivoIndex = idx; const v = historialVentas[idx]; if (!v) return;
+      const estado = normalizarEstatusPedido(v.estatus);
       const totalCalc = (v.items || []).reduce((acc, it) => acc + Number(it.subtotal ?? (Number(it.cantidad || 0) * Number(it.precio ?? it.precio_unitario ?? 0))), 0) || Number(v.total || 0);
-      document.getElementById("modal-titulo-pedido").textContent = `Pedido ${v.numeroPedido} — ${v.estatus}`;
+      document.getElementById("modal-titulo-pedido").textContent = `Pedido ${v.numeroPedido} — ${estado}`;
       document.getElementById("modal-info-cliente").textContent = `Cliente: ${v.cliente} | Total: Q ${totalCalc.toFixed(2)}`;
       document.getElementById("modal-panel-credito").style.display = v.tipoPago === "Crédito" ? "block" : "none";
       document.getElementById("modal-info-credito").textContent = `Plazo: ${v.diasCredito}d | Saldo: Q ${v.saldoPendiente.toFixed(2)}`;
@@ -1762,23 +1801,30 @@
         const sub = Number(it.subtotal ?? cant * precio);
         return `<tr><td>${v.numeroPedido}</td><td>${it.codigo}</td><td>${it.nombre}</td><td>${it.lotesUsados || it.lote || "PEPS"}</td><td>${cant}</td><td>Q ${precio.toFixed(2)}</td><td>Q ${sub.toFixed(2)}</td></tr>`;
       }).join("");
+
       const acc = document.getElementById("modal-botones-accion");
-      acc.innerHTML = `<button type="button" class="btn btn-blue" onclick="facturarPedidoActual()">🧾 Facturar Pedido</button>`;
-      if (rolActual === "ADMIN" && v.estatus !== "Entregado" && v.estatus !== "Cancelado") {
-        acc.innerHTML += `<button type="button" class="btn btn-green" onclick="despacharPedidoBodega()">🚚 Despachar PEPS</button><button type="button" class="btn btn-red" onclick="cancelarPedido()">✖ Cancelar</button>`;
+      acc.innerHTML = "";
+
+      if (estado === "Solicitado") {
+        if (rolActual === "ADMIN") {
+          acc.innerHTML += `<button type="button" class="btn btn-green" onclick="despacharPedidoBodega()">🚚 Despachar PEPS</button>`;
+          acc.innerHTML += `<button type="button" class="btn btn-red" onclick="cancelarPedido()">✖ Cancelar</button>`;
+        } else {
+          acc.innerHTML += `<span class="badge badge-solicitado">Esperando despacho de bodega</span>`;
+        }
+      } else if (estado === "Entregado") {
+        acc.innerHTML += `<button type="button" class="btn btn-blue" onclick="facturarPedidoActual()">🧾 Facturar Pedido</button>`;
+      } else if (estado === "Facturado") {
+        acc.innerHTML += `<button type="button" class="btn btn-blue" onclick="imprimirComprobantePedido(historialVentas[pedidoActivoIndex])">🖨️ Reimprimir Factura</button>`;
+      } else if (estado === "Cancelado") {
+        acc.innerHTML += `<span class="badge badge-cancelado">Pedido cancelado (cerrado)</span>`;
       }
       document.getElementById("modal-pedido").style.display = "flex";
     }
     function cerrarModalPedido() { document.getElementById("modal-pedido").style.display = "none"; pedidoActivoIndex = null; }
 
-    async function facturarPedidoActual() {
-      const pedido = historialVentas[pedidoActivoIndex];
+    function imprimirComprobantePedido(pedido) {
       if (!pedido) return;
-      if (pedido.id !== undefined) {
-        await db.from("ventas").update({ estatus: "Facturado" }).eq("id", pedido.id);
-      }
-      await cargarTodoDesdeSupabase();
-
       const items = Array.isArray(pedido.items) ? pedido.items : [];
       const totalCalc = items.reduce((acc, it) => {
         const cant = Number(it.cantidad || 0);
@@ -1838,8 +1884,33 @@
       win.document.close();
     }
 
+    async function facturarPedidoActual() {
+      const pedido = historialVentas[pedidoActivoIndex];
+      if (!pedido) return;
+      const estado = normalizarEstatusPedido(pedido.estatus);
+      if (estado === "Cancelado" || estado === "Facturado") {
+        mostrarAviso(`No se puede facturar un pedido en estado ${estado}.`, "error");
+        return;
+      }
+      if (estado !== "Entregado") {
+        mostrarAviso("Primero debe despachar el pedido en bodega para que pase a Entregado.", "error");
+        return;
+      }
+      if (pedido.id !== undefined) {
+        await db.from("ventas").update({ estatus: "Facturado" }).eq("id", pedido.id);
+      }
+      await cargarTodoDesdeSupabase();
+      cerrarModalPedido();
+      imprimirComprobantePedido({ ...pedido, estatus: "Facturado" });
+    }
+
     async function despacharPedidoBodega() {
       const v = historialVentas[pedidoActivoIndex]; if (!v?.id) return;
+      const estado = normalizarEstatusPedido(v.estatus);
+      if (estado !== "Solicitado") {
+        mostrarAviso(`El pedido está en estado ${estado} y ya no se puede despachar.`, "error");
+        return;
+      }
       const itemsAct = [];
       for (const it of (v.items || [])) {
         let rest = Number(it.cantidad || 0), costoPond = 0;
@@ -1858,14 +1929,23 @@
       }
       const totalAct = itemsAct.reduce((a, x) => a + Number(x.subtotal || 0), 0) || Number(v.total || 0);
       await db.from("ventas").update({ estatus: "Entregado", total: totalAct, items: itemsAct }).eq("id", v.id);
-      cerrarModalPedido(); await cargarTodoDesdeSupabase(); mostrarAviso("Pedido despachado con PEPS.", "exito");
+      cerrarModalPedido(); await cargarTodoDesdeSupabase(); mostrarAviso("Pedido despachado (Entregado). Ya puede facturarse.", "exito");
     }
-    async function cancelarPedido() { const v = historialVentas[pedidoActivoIndex]; if (v?.id) await db.from("ventas").update({ estatus: "Cancelado" }).eq("id", v.id); cerrarModalPedido(); await cargarTodoDesdeSupabase(); }
+    async function cancelarPedido() {
+      const v = historialVentas[pedidoActivoIndex]; if (!v?.id) return;
+      const estado = normalizarEstatusPedido(v.estatus);
+      if (estado !== "Solicitado") {
+        mostrarAviso(`No se puede cancelar un pedido en estado ${estado}.`, "error");
+        return;
+      }
+      await db.from("ventas").update({ estatus: "Cancelado", saldo_pendiente: 0 }).eq("id", v.id);
+      cerrarModalPedido(); await cargarTodoDesdeSupabase(); mostrarAviso("Pedido cancelado y cerrado.", "exito");
+    }
     async function registrarAbonoCredito() { const v = historialVentas[pedidoActivoIndex], m = parseFloat(document.getElementById("modal_abono_monto").value); if (v?.id && m > 0) { await db.from("ventas").update({ saldo_pendiente: Math.max(0, v.saldoPendiente - m) }).eq("id", v.id); cerrarModalPedido(); await cargarTodoDesdeSupabase(); } }
     async function marcarCreditoPagado() { const v = historialVentas[pedidoActivoIndex]; if (v?.id) { await db.from("ventas").update({ saldo_pendiente: 0 }).eq("id", v.id); cerrarModalPedido(); await cargarTodoDesdeSupabase(); } }
     function notificarCreditoManual() { const v = historialVentas[pedidoActivoIndex]; if (v) window.open(`https://wa.me/${(v.celular || NOTIF_CONFIG.whatsappDestino).replace(/\D/g, "")}?text=${encodeURIComponent(`Saldo pendiente ${v.numeroPedido}: Q ${v.saldoPendiente.toFixed(2)}`)}`, "_blank"); }
     function verificarAlertasCreditosAutomaticas(mostrar) {
-      const b = document.getElementById("alerta-creditos-banner"), act = historialVentas.filter(v => v.tipoPago === "Crédito" && v.saldoPendiente > 0);
+      const b = document.getElementById("alerta-creditos-banner"), act = historialVentas.filter(v => v.estatus !== "Cancelado" && v.tipoPago === "Crédito" && v.saldoPendiente > 0);
       if (act.length) { b.style.display = "block"; b.innerHTML = `<b>⚠️ Créditos pendientes:</b> ${act.length}`; if (mostrar) mostrarAviso(`${act.length} crédito(s) activo(s).`, "error"); }
       else { b.style.display = "none"; if (mostrar) mostrarAviso("Sin créditos pendientes.", "exito"); }
     }
@@ -1876,7 +1956,10 @@
       const motivo = document.getElementById("g_motivo").value, monto = parseFloat(document.getElementById("g_monto").value);
       if (!motivo || isNaN(monto) || monto <= 0) { mostrarAviso("Complete motivo y monto.", "error"); return; }
       await db.from("gastos").insert([{ fecha_hora: new Date().toISOString(), motivo, justificacion: document.getElementById("g_justificacion").value.trim(), placa: motivo === "Flete" ? document.getElementById("g_placa").value.trim().toUpperCase() : null, tipo_unidad: motivo === "Flete" ? document.getElementById("g_tipoUnidad").value : null, monto }]);
+      document.getElementById("g_motivo").value = "";
       ["g_monto", "g_justificacion", "g_placa"].forEach(id => document.getElementById(id).value = "");
+      document.getElementById("g_tipoUnidad").value = "";
+      toggleCamposFlete();
       await cargarTodoDesdeSupabase(); mostrarAviso("Gasto guardado.", "exito");
     }
     function renderizarGastos() {
@@ -1886,11 +1969,33 @@
     }
 
     /* AUTOCONSUMOS */
+    function limpiarFormularioAutoconsumo() {
+      autoconsumoSeleccionado = null;
+      document.getElementById("ac_buscarProductoInput").value = "";
+      document.getElementById("ac_codigoProducto").value = "";
+      document.getElementById("ac_stockDisponible").value = "0";
+      document.getElementById("ac_cantidad").value = "1";
+      document.getElementById("ac_precioInventario").value = "Q 0.00";
+      document.getElementById("ac_totalEstimado").value = "Q 0.00";
+      document.getElementById("ac_motivoUso").value = "";
+      document.getElementById("ac_resultadosProductoBox").style.display = "none";
+    }
     function filtrarProductosAutoconsumoTipoGoogle(texto) {
       const box = document.getElementById("ac_resultadosProductoBox"), q = normalizarTexto(texto);
-      const list = obtenerProductosAgrupadosPEPS().filter(p => !q || normalizarTexto(p.nombre).includes(q) || normalizarTexto(p.codigo).includes(q));
-      box.innerHTML = list.slice(0, 10).map(p => `<div class="resultado-google-item" onclick="elegirProductoAutoconsumo('${encodeURIComponent(p.codigo)}')"><b>${p.nombre}</b> <span class="resultado-google-meta">(${p.codigo}) · Stock: ${p.stockTotal}</span></div>`).join("");
-      box.style.display = list.length ? "block" : "none";
+      const agrupados = obtenerProductosAgrupadosPEPS();
+      const list = agrupados.filter(p => !q || normalizarTexto(p.nombre).includes(q) || normalizarTexto(p.codigo).includes(q));
+      const exacto = agrupados.find(p => normalizarTexto(p.nombre) === q || normalizarCodigo(p.codigo) === normalizarCodigo(texto));
+      if (!exacto) {
+        autoconsumoSeleccionado = null;
+        document.getElementById("ac_codigoProducto").value = "";
+        document.getElementById("ac_stockDisponible").value = "0";
+        document.getElementById("ac_precioInventario").value = "Q 0.00";
+        document.getElementById("ac_totalEstimado").value = "Q 0.00";
+      }
+      box.innerHTML = list.length
+        ? list.slice(0, 10).map(p => `<div class="resultado-google-item" onclick="elegirProductoAutoconsumo('${encodeURIComponent(p.codigo)}')"><b>${p.nombre}</b> <span class="resultado-google-meta">(${p.codigo}) · Stock: ${p.stockTotal}</span></div>`).join("")
+        : `<div class="resultado-google-item"><span class="resultado-google-meta">⚠️ El producto ingresado no existe en inventario o no tiene stock</span></div>`;
+      box.style.display = "block";
     }
     function elegirProductoAutoconsumo(codEnc) {
       const p = obtenerProductosAgrupadosPEPS().find(x => x.codigo === normalizarCodigo(decodeURIComponent(codEnc))); if (!p) return;
@@ -1907,10 +2012,20 @@
       document.getElementById("ac_totalEstimado").value = `Q ${(c * (autoconsumoSeleccionado?.precio || 0)).toFixed(2)}`;
     }
     async function registrarAutoconsumo() {
-      if (guardandoAutoconsumo || !autoconsumoSeleccionado) return;
+      if (guardandoAutoconsumo) return;
+      const textoBuscado = document.getElementById("ac_buscarProductoInput").value.trim();
+      const codigoIngresado = normalizarCodigo(document.getElementById("ac_codigoProducto").value);
+      const prod = autoconsumoSeleccionado || obtenerProductosAgrupadosPEPS().find(p => p.codigo === codigoIngresado || normalizarTexto(p.nombre) === normalizarTexto(textoBuscado));
+      if (!prod || !prod.codigo || Number(prod.stockTotal || 0) <= 0) {
+        mostrarAviso(`El producto "${textoBuscado || codigoIngresado || ""}" no existe en el sistema o no tiene stock disponible.`, "error");
+        return;
+      }
+      autoconsumoSeleccionado = prod;
       const cant = parseInt(document.getElementById("ac_cantidad").value, 10) || 0;
       const motivo = document.getElementById("ac_motivoUso").value.trim();
-      if (cant <= 0 || cant > autoconsumoSeleccionado.stockTotal || !motivo) { mostrarAviso("Revise cantidad, stock y motivo.", "error"); return; }
+      if (cant <= 0) { mostrarAviso("Ingrese una cantidad válida mayor a 0.", "error"); return; }
+      if (cant > autoconsumoSeleccionado.stockTotal) { mostrarAviso(`Stock insuficiente. Disponible: ${autoconsumoSeleccionado.stockTotal}.`, "error"); return; }
+      if (!motivo) { mostrarAviso("Ingrese el motivo de uso.", "error"); return; }
       guardandoAutoconsumo = true;
       try {
         let rest = cant; const usados = [];
@@ -1921,7 +2036,7 @@
           usados.push(`${r.lote || "S/L"} (${tomar})`);
         }
         await db.from("autoconsumos").insert([{ fecha_hora: new Date().toISOString(), codigo_producto: autoconsumoSeleccionado.codigo, nombre_producto: autoconsumoSeleccionado.nombre, lotes_usados: usados.join(", "), cantidad: cant, precio_unitario: autoconsumoSeleccionado.precio, total: cant * autoconsumoSeleccionado.precio, motivo_uso: motivo, usuario_rol: rolActual }]);
-        autoconsumoSeleccionado = null; document.getElementById("ac_motivoUso").value = "";
+        limpiarFormularioAutoconsumo();
         await cargarTodoDesdeSupabase(); mostrarAviso("Autoconsumo registrado.", "exito");
       } finally { guardandoAutoconsumo = false; }
     }
